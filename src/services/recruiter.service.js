@@ -39,7 +39,7 @@ async function downloadCv(recruiterId, studentId) {
 
   const signedUrl = await s3Service.getSignedDownloadUrl(cv.file_url, 300);
 
-  emailService.sendCvDownloadNotification({ recruiterId, studentId }).catch(console.error);
+  await emailService.sendCvDownloadNotification({ recruiterId, studentId }).catch(console.error);
 
   return {
     signedUrl,
@@ -65,7 +65,7 @@ async function shortlistCandidate(payload) {
   }
 
   const row = await recruiterRepository.insertShortlist(payload);
-  emailService.sendShortlistNotification(payload)
+  await emailService.sendShortlistNotification(payload)
     .catch((err) => console.error('[Email] Shortlist notification failed:', err.message));
   return row;
 }

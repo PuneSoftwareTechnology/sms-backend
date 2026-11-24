@@ -28,7 +28,7 @@ async function addPayment(payload) {
   const paidAmount = await paymentRepository.sumPaidAmount(payload.enrollmentId);
   const pendingAmount = enrollment.completion_status === 'DROPOUT' ? 0 : Number(enrollment.total_fee) - paidAmount;
 
-  emailService.sendPaymentReceiptEmail({
+  await emailService.sendPaymentReceiptEmail({
     to: enrollment.email,
     amount: payment.amount,
     receiptUrl: payment.receipt_url,

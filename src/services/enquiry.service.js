@@ -17,7 +17,7 @@ async function createEnquiry(payload) {
     normaliseInstitute(payload),
   );
   if (created?.demo_status === 'DONE' && created.email) {
-    emailService
+    await emailService
       .sendDemoDoneEmail({ to: created.email, institute: created.institute })
       .catch((err) =>
         console.error(`[Email] Demo-done email failed for ${created.email}:`, err?.message),
@@ -46,7 +46,7 @@ async function updateEnquiry(id, payload) {
   const becameDone =
     existing.demo_status !== 'DONE' && updated.demo_status === 'DONE';
   if (becameDone && updated.email) {
-    emailService
+    await emailService
       .sendDemoDoneEmail({ to: updated.email, institute: updated.institute })
       .catch((err) =>
         console.error(`[Email] Demo-done email failed for ${updated.email}:`, err?.message),

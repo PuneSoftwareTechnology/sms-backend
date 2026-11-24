@@ -72,6 +72,20 @@ function baseLayout(content, institute) {
 </html>`;
 }
 
+// Email clients (Gmail app, Outlook) strip or partially apply <head> styles,
+// which left the old `.btn` link as a coloured box with no visible label.
+// Inline styles on a table cell + the link render reliably everywhere.
+function buttonHtml(href, label, institute) {
+  const color = getBranding(institute).headerColor;
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" style="margin: 24px auto;">
+  <tr>
+    <td align="center" bgcolor="${color}" style="background-color: ${color}; border-radius: 6px;">
+      <a href="${href}" target="_blank" style="display: inline-block; padding: 12px 28px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 600; line-height: 20px; color: #ffffff !important; text-decoration: none; border-radius: 6px;"><span style="color: #ffffff;">${label}</span></a>
+    </td>
+  </tr>
+</table>`;
+}
+
 function passwordResetTemplate({ name, resetLink }) {
   return {
     subject: 'Reset Your Password',
@@ -79,12 +93,10 @@ function passwordResetTemplate({ name, resetLink }) {
       <h2>Password Reset Request</h2>
       <p>Hi ${name || 'there'},</p>
       <p>We received a request to reset your password. Click the button below to set a new password.</p>
-      <p style="text-align: center; margin: 24px 0;">
-        <a href="${resetLink}" class="btn">Reset Password</a>
-      </p>
+      ${buttonHtml(resetLink, "Reset Password")}
       <p>If the button doesn't work, copy and paste this link into your browser:</p>
       <p style="word-break: break-all; color: #6b7280; font-size: 13px;">${resetLink}</p>
-      <p>This link expires in 1 hour. If you did not request a password reset, please ignore this email.</p>
+      <p>This link expires in 30 minutes. If you did not request a password reset, please ignore this email.</p>
     `),
   };
 }
@@ -99,7 +111,7 @@ function paymentReceiptTemplate({ name, amount, receiptUrl }) {
       <div class="info-box">
         <p><strong>Amount Paid:</strong> &#8377;${Number(amount).toLocaleString('en-IN')}</p>
       </div>
-      ${receiptUrl ? `<p style="text-align: center; margin: 24px 0;"><a href="${receiptUrl}" class="btn">View Receipt</a></p>` : ''}
+      ${receiptUrl ? buttonHtml(receiptUrl, "View Receipt") : ''}
       <p>If you have any questions about this payment, please contact the administration.</p>
     `),
   };
@@ -142,7 +154,7 @@ function certificateTemplate({ name, certificateUrl }) {
       <h2>Certificate Ready</h2>
       <p>Hi ${name || 'there'},</p>
       <p>Your course certificate is now available for download.</p>
-      ${certificateUrl ? `<p style="text-align: center; margin: 24px 0;"><a href="${certificateUrl}" class="btn">Download Certificate</a></p>` : ''}
+      ${certificateUrl ? buttonHtml(certificateUrl, "Download Certificate") : ''}
       <p>Congratulations on completing your course!</p>
     `),
   };

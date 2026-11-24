@@ -34,7 +34,7 @@ provider:
     JWT_SECRET: ${env:JWT_SECRET}
     JWT_EXPIRES_IN: ${env:JWT_EXPIRES_IN, '30d'}
     CORS_ORIGIN: ${env:CORS_ORIGIN, '*'}
-    FRONTEND_URL: ${env:FRONTEND_URL, ''}
+    FRONTEND_URL: ${env:FRONTEND_URL, 'https://www.training2expert.com'}
     S3_BUCKET: ${env:S3_BUCKET}
     S3_SIGNED_URL_EXPIRY_SECONDS: ${env:S3_SIGNED_URL_EXPIRY_SECONDS, '300'}
     SES_FROM_EMAIL: ${env:SES_FROM_EMAIL, ''}
