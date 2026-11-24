@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS enquiries (
 );
 
 ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS demo_date DATE;
+ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS is_starred BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS idx_enquiries_is_starred ON enquiries (is_starred) WHERE is_starred;
 
 CREATE TABLE IF NOT EXISTS enrollments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

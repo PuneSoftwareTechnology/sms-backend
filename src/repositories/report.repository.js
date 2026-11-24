@@ -271,6 +271,9 @@ async function enquiryFigures(filters = {}, client = pool) {
     values.push(filters.enquiry_type);
     conditions.push(`eq.enquiry_type = $${values.length}`);
   }
+  if (filters.starred) {
+    conditions.push("eq.is_starred = TRUE");
+  }
 
   const { rows } = await client.query(
     `

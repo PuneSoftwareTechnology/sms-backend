@@ -61,6 +61,11 @@ async function listEnquiries(filters = {}, client = pool) {
     values.push(filters.enquiryType);
     conditions.push(`enquiry_type = $${values.length}`);
   }
+  if (filters.starred === "true") {
+    conditions.push("is_starred = TRUE");
+  } else if (filters.starred === "false") {
+    conditions.push("is_starred = FALSE");
+  }
 
   const where = conditions.join(" AND ");
 
@@ -182,6 +187,14 @@ async function deleteEnquiry(id, client = pool) {
   return rows[0] || null;
 }
 
+async function setStarred(id, starred, client = pool) {
+  const { rows } = await client.query(
+    "UPDATE enquiries SET is_starred = $1 WHERE id = $2 RETURNING *",
+    [starred, id],
+  );
+  return rows[0] || null;
+}
+
 async function updateLeadStatus(enquiryId, status, client = pool) {
   const { rows } = await client.query(
     `
@@ -202,6 +215,7 @@ export {
   updateEnquiry,
   deleteEnquiry,
   updateLeadStatus,
+  setStarred,
   findById,
   findContactsByIds,
 };
@@ -212,6 +226,7 @@ export default {
   updateEnquiry,
   deleteEnquiry,
   updateLeadStatus,
+  setStarred,
   findById,
   findContactsByIds,
 };

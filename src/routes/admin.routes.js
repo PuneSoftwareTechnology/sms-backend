@@ -29,6 +29,7 @@ import {
   createEnquirySchema,
   updateEnquirySchema,
   enquiryFilterSchema,
+  starEnquirySchema,
   sendBulkEmailSchema,
 } from "../validators/enquiry.validator.js";
 import {
@@ -225,6 +226,11 @@ router.put(
   "/enquiries/:id",
   validate(updateEnquirySchema),
   asyncHandler(enquiryController.updateEnquiry),
+);
+router.patch(
+  "/enquiries/:id/star",
+  validate(starEnquirySchema),
+  asyncHandler(enquiryController.starEnquiry),
 );
 router.delete(
   "/enquiries/:id",

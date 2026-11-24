@@ -56,6 +56,14 @@ async function updateEnquiry(id, payload) {
   return updated;
 }
 
+async function setStarred(id, starred) {
+  const updated = await enquiryRepository.setStarred(id, starred);
+  if (!updated) {
+    throw new ApiError(404, 'Enquiry not found');
+  }
+  return updated;
+}
+
 async function deleteEnquiry(id) {
   const deleted = await enquiryRepository.deleteEnquiry(id);
   if (!deleted) {
@@ -81,6 +89,6 @@ async function sendBulkEmail({ enquiryIds, subject, body }) {
   return { ...results, skipped: enquiryIds.length - contacts.length };
 }
 
-export { createEnquiry, listEnquiries, updateEnquiry, deleteEnquiry, sendBulkEmail };
+export { createEnquiry, listEnquiries, updateEnquiry, setStarred, deleteEnquiry, sendBulkEmail };
 
-export default { createEnquiry, listEnquiries, updateEnquiry, deleteEnquiry, sendBulkEmail };
+export default { createEnquiry, listEnquiries, updateEnquiry, setStarred, deleteEnquiry, sendBulkEmail };

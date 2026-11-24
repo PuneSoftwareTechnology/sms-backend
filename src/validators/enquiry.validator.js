@@ -45,7 +45,14 @@ const enquiryFilterSchema = z.object({
     leadStatus: z.string().optional(),
     demoStatus: z.string().optional(),
     enquiryType: z.string().optional(),
+    starred: z.enum(["true", "false"]).optional(),
   }),
+});
+
+const starEnquirySchema = z.object({
+  body: z.object({ starred: z.boolean() }),
+  params: z.object({ id: z.string().uuid() }),
+  query: z.object({}).optional(),
 });
 
 const sendBulkEmailSchema = z.object({
@@ -58,10 +65,11 @@ const sendBulkEmailSchema = z.object({
   query: z.object({}).optional(),
 });
 
-export { createEnquirySchema, updateEnquirySchema, enquiryFilterSchema, sendBulkEmailSchema };
+export { createEnquirySchema, updateEnquirySchema, enquiryFilterSchema, starEnquirySchema, sendBulkEmailSchema };
 export default {
   createEnquirySchema,
   updateEnquirySchema,
   enquiryFilterSchema,
+  starEnquirySchema,
   sendBulkEmailSchema,
 };

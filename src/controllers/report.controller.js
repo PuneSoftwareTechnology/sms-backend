@@ -131,6 +131,9 @@ async function enquiryFigures(req, res) {
   if (req.query.enquiry_type && req.query.enquiry_type !== 'All') {
     filters.enquiry_type = req.query.enquiry_type;
   }
+  if (req.query.starred === 'true') {
+    filters.starred = true;
+  }
   const rows = await reportService.enquiryFigures(filters);
   return ok(res, rows, 'Enquiry figures fetched');
 }
