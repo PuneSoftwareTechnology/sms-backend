@@ -114,10 +114,6 @@ CREATE TABLE IF NOT EXISTS enquiries (
 ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS demo_date DATE;
 ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS is_starred BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS idx_enquiries_is_starred ON enquiries (is_starred) WHERE is_starred;
--- "Assigned To": a name from the super-admin-maintained assignees list, kept as
--- text (like course) so removing a name doesn't erase it from past enquiries.
-ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS assigned_to VARCHAR(100);
-CREATE INDEX IF NOT EXISTS idx_enquiries_assigned_to ON enquiries (assigned_to);
 
 CREATE TABLE IF NOT EXISTS enrollments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -478,10 +474,16 @@ CREATE INDEX IF NOT EXISTS idx_trainer_payouts_trainer_id ON trainer_payouts (tr
 DROP TRIGGER IF EXISTS trg_trainer_payouts_updated_at ON trainer_payouts;
 CREATE TRIGGER trg_trainer_payouts_updated_at BEFORE UPDATE ON trainer_payouts FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- "Assigned To" on enquiries: the staff accounts a super admin allows in the
+-- dropdown, and the chosen user per enquiry. Deleting a user drops them from the
+-- list and clears their enquiries.
 CREATE TABLE IF NOT EXISTS assignees (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  name VARCHAR(100) NOT NULL,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_by UUID REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uq_assignees_name_lower ON assignees (LOWER(name));
+CREATE UNIQUE INDEX IF NOT EXISTS uq_assignees_user_id ON assignees (user_id);
+
+ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS assigned_to UUID REFERENCES users(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_enquiries_assigned_to ON enquiries (assigned_to);

@@ -1,7 +1,13 @@
 import pool from "../config/db.js";
 
-/** Filter value meaning "no one assigned" — a name can't start with "__". */
+/** Filter value meaning "no one assigned" (real values are user UUIDs). */
 const UNASSIGNED = "__none__";
+
+/** Every enquiry read carries the assignee's current name alongside the id. */
+const SELECT_ENQUIRY = `
+  SELECT enquiries.*,
+         (SELECT u.name FROM users u WHERE u.id = enquiries.assigned_to) AS assigned_to_name
+    FROM enquiries`;
 
 async function createEnquiry(payload, client = pool) {
   const demoStatus = payload.demoStatus || "PENDING";
@@ -70,7 +76,7 @@ async function listEnquiries(filters = {}, client = pool) {
     conditions.push("is_starred = FALSE");
   }
   if (filters.assignedTo === UNASSIGNED) {
-    conditions.push("(assigned_to IS NULL OR assigned_to = '')");
+    conditions.push("assigned_to IS NULL");
   } else if (filters.assignedTo) {
     values.push(filters.assignedTo);
     conditions.push(`assigned_to = $${values.length}`);
@@ -105,12 +111,12 @@ async function listEnquiries(filters = {}, client = pool) {
     values.push(offset);
 
     ({ rows } = await client.query(
-      `SELECT * FROM enquiries WHERE ${where} ORDER BY created_at DESC LIMIT $${values.length - 1} OFFSET $${values.length}`,
+      `${SELECT_ENQUIRY} WHERE ${where} ORDER BY created_at DESC LIMIT $${values.length - 1} OFFSET $${values.length}`,
       values,
     ));
   } else {
     ({ rows } = await client.query(
-      `SELECT * FROM enquiries WHERE ${where} ORDER BY created_at DESC`,
+      `${SELECT_ENQUIRY} WHERE ${where} ORDER BY created_at DESC`,
       values,
     ));
   }
@@ -206,7 +212,8 @@ async function setStarred(id, starred, client = pool) {
 
 async function setAssignee(id, assignedTo, client = pool) {
   const { rows } = await client.query(
-    "UPDATE enquiries SET assigned_to = $1, updated_at = NOW() WHERE id = $2 RETURNING *",
+    `UPDATE enquiries SET assigned_to = $1, updated_at = NOW() WHERE id = $2
+     RETURNING *, (SELECT u.name FROM users u WHERE u.id = enquiries.assigned_to) AS assigned_to_name`,
     [assignedTo, id],
   );
   return rows[0] || null;

@@ -276,7 +276,7 @@ async function enquiryFigures(filters = {}, client = pool) {
     conditions.push("eq.is_starred = TRUE");
   }
   if (filters.assigned_to === UNASSIGNED) {
-    conditions.push("(eq.assigned_to IS NULL OR eq.assigned_to = '')");
+    conditions.push("eq.assigned_to IS NULL");
   } else if (filters.assigned_to) {
     values.push(filters.assigned_to);
     conditions.push(`eq.assigned_to = $${values.length}`);

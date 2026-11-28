@@ -134,7 +134,12 @@ async function enquiryFigures(req, res) {
   if (req.query.starred === 'true') {
     filters.starred = true;
   }
-  if (req.query.assigned_to && req.query.assigned_to !== 'All') {
+  // A user id, or "__none__" for unassigned. Anything else is ignored rather
+  // than passed to a UUID comparison.
+  if (
+    req.query.assigned_to === '__none__' ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.query.assigned_to ?? '')
+  ) {
     filters.assigned_to = req.query.assigned_to;
   }
   const rows = await reportService.enquiryFigures(filters);

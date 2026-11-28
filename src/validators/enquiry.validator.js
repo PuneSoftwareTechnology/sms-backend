@@ -46,19 +46,14 @@ const enquiryFilterSchema = z.object({
     demoStatus: z.string().optional(),
     enquiryType: z.string().optional(),
     starred: z.enum(["true", "false"]).optional(),
-    assignedTo: z.string().max(100).optional(),
+    assignedTo: z.union([z.literal("__none__"), z.string().uuid()]).optional(),
   }),
 });
 
-// null (or "") clears the field; any other value must be on the assignees list.
+// A user id from the assignees list, or null to clear the field.
 const assignEnquirySchema = z.object({
   body: z.object({
-    assignedTo: z
-      .string()
-      .trim()
-      .max(100)
-      .nullable()
-      .transform((v) => (v ? v : null)),
+    assignedTo: z.string().uuid().nullable(),
   }),
   params: z.object({ id: z.string().uuid() }),
   query: z.object({}).optional(),

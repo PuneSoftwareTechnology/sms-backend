@@ -86,9 +86,14 @@ router.delete(
 );
 
 // ─── Assignees ─────────────────────────────────────────────────
-// The names offered in the enquiry sheet's Assigned To dropdown. Anyone on the
-// admin portal can pick from it; only super admins add or remove names.
+// The staff accounts offered in the enquiry sheet's Assigned To dropdown.
+// Anyone on the admin portal can pick from it; only super admins add or remove
+// people. Candidates are staff accounts not yet on the list.
 router.get("/assignees", asyncHandler(assigneeController.listAssignees));
+router.get(
+  "/assignees/candidates",
+  asyncHandler(assigneeController.listCandidates),
+);
 router.post(
   "/assignees",
   validate(createAssigneeSchema),

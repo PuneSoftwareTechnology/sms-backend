@@ -5,27 +5,31 @@ async function listAssignees() {
   return assigneeRepository.listAssignees();
 }
 
-async function createAssignee(payload, createdBy) {
-  const name = (payload.name || "").trim().replace(/\s+/g, " ");
-  if (!name) {
-    throw new ApiError(400, "Name is required");
-  }
-  if (await assigneeRepository.findByName(name)) {
-    throw new ApiError(409, "This name is already in the list");
-  }
-  return assigneeRepository.createAssignee({ name, createdBy });
+async function listCandidates() {
+  return assigneeRepository.listCandidates();
 }
 
-// Enquiries keep the name as text, so removing it from the list only stops it
-// being offered in the dropdown; past enquiries still show who had them.
+async function createAssignee({ userId }, createdBy) {
+  const user = await assigneeRepository.findStaffUser(userId);
+  if (!user) {
+    throw new ApiError(404, "Staff account not found");
+  }
+  if (await assigneeRepository.findByUserId(userId)) {
+    throw new ApiError(409, `${user.name} is already in the list`);
+  }
+  return assigneeRepository.createAssignee({ userId, createdBy });
+}
+
+// Removing someone only stops them being offered in the dropdown; enquiries
+// already assigned to them keep the assignment.
 async function deleteAssignee(id) {
   const deleted = await assigneeRepository.deleteAssignee(id);
   if (!deleted) {
-    throw new ApiError(404, "Name not found");
+    throw new ApiError(404, "Assignee not found");
   }
   return deleted;
 }
 
-export { listAssignees, createAssignee, deleteAssignee };
+export { listAssignees, listCandidates, createAssignee, deleteAssignee };
 
-export default { listAssignees, createAssignee, deleteAssignee };
+export default { listAssignees, listCandidates, createAssignee, deleteAssignee };

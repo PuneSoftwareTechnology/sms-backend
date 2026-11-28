@@ -65,16 +65,11 @@ async function setStarred(id, starred) {
   return updated;
 }
 
-async function setAssignee(id, assignedTo) {
-  let name = null;
-  if (assignedTo) {
-    const assignee = await assigneeRepository.findByName(assignedTo);
-    if (!assignee) {
-      throw new ApiError(400, 'Choose a name from the Assigned To list');
-    }
-    name = assignee.name;
+async function setAssignee(id, userId) {
+  if (userId && !(await assigneeRepository.findByUserId(userId))) {
+    throw new ApiError(400, 'Choose someone from the Assigned To list');
   }
-  const updated = await enquiryRepository.setAssignee(id, name);
+  const updated = await enquiryRepository.setAssignee(id, userId);
   if (!updated) {
     throw new ApiError(404, 'Enquiry not found');
   }

@@ -239,7 +239,7 @@ router.patch(
   validate(assignEnquirySchema),
   asyncHandler(enquiryController.assignEnquiry),
 );
-// Names for the Assigned To dropdown. Super admins edit the list under
+// People for the Assigned To dropdown. Super admins edit the list under
 // /super-admin/assignees.
 router.get("/assignees", asyncHandler(assigneeController.listAssignees));
 router.delete(
