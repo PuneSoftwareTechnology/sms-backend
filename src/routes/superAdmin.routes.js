@@ -8,6 +8,8 @@ import superAdminController from "../controllers/superAdmin.controller.js";
 import qrController from "../controllers/qr.controller.js";
 import courseController from "../controllers/course.controller.js";
 import trainerController from "../controllers/trainer.controller.js";
+import assigneeController from "../controllers/assignee.controller.js";
+import { createAssigneeSchema } from "../validators/assignee.validator.js";
 import {
   createAdminSchema,
   updateAdminSchema,
@@ -81,6 +83,21 @@ router.delete(
   "/courses/:id",
   validate(uuidIdParamSchema),
   asyncHandler(courseController.deleteCourse),
+);
+
+// ─── Assignees ─────────────────────────────────────────────────
+// The names offered in the enquiry sheet's Assigned To dropdown. Anyone on the
+// admin portal can pick from it; only super admins add or remove names.
+router.get("/assignees", asyncHandler(assigneeController.listAssignees));
+router.post(
+  "/assignees",
+  validate(createAssigneeSchema),
+  asyncHandler(assigneeController.createAssignee),
+);
+router.delete(
+  "/assignees/:id",
+  validate(uuidIdParamSchema),
+  asyncHandler(assigneeController.deleteAssignee),
 );
 
 // ─── Trainers ──────────────────────────────────────────────────

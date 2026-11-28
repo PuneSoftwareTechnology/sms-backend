@@ -18,6 +18,10 @@ const INTERN_ALLOWED_ROUTES = [
   { methods: ["GET", "POST"], path: /^\/enquiries$/ },
   { methods: ["POST"], path: /^\/enquiries\/send-email$/ },
   { methods: ["PUT", "DELETE"], path: /^\/enquiries\/[^/]+$/ },
+  { methods: ["PATCH"], path: /^\/enquiries\/[^/]+\/(star|assignee)$/ },
+  // Assigned To dropdown on the enquiry sheet (read-only; the list itself is
+  // maintained by super admins under /super-admin/assignees)
+  { methods: ["GET"], path: /^\/assignees$/ },
   // Course dropdowns on the enquiry form
   { methods: ["GET"], path: /^\/courses$/ },
   // QR Code

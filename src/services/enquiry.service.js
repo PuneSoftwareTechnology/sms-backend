@@ -1,5 +1,6 @@
 import ApiError from '../utils/apiError.js';
 import enquiryRepository from '../repositories/enquiry.repository.js';
+import assigneeRepository from '../repositories/assignee.repository.js';
 import emailService from '../services/email.service.js';
 
 // PST was renamed to TECHVAA. The Techvaa website posts enquiries here with a
@@ -64,6 +65,22 @@ async function setStarred(id, starred) {
   return updated;
 }
 
+async function setAssignee(id, assignedTo) {
+  let name = null;
+  if (assignedTo) {
+    const assignee = await assigneeRepository.findByName(assignedTo);
+    if (!assignee) {
+      throw new ApiError(400, 'Choose a name from the Assigned To list');
+    }
+    name = assignee.name;
+  }
+  const updated = await enquiryRepository.setAssignee(id, name);
+  if (!updated) {
+    throw new ApiError(404, 'Enquiry not found');
+  }
+  return updated;
+}
+
 async function deleteEnquiry(id) {
   const deleted = await enquiryRepository.deleteEnquiry(id);
   if (!deleted) {
@@ -89,6 +106,6 @@ async function sendBulkEmail({ enquiryIds, subject, body }) {
   return { ...results, skipped: enquiryIds.length - contacts.length };
 }
 
-export { createEnquiry, listEnquiries, updateEnquiry, setStarred, deleteEnquiry, sendBulkEmail };
+export { createEnquiry, listEnquiries, updateEnquiry, setStarred, setAssignee, deleteEnquiry, sendBulkEmail };
 
-export default { createEnquiry, listEnquiries, updateEnquiry, setStarred, deleteEnquiry, sendBulkEmail };
+export default { createEnquiry, listEnquiries, updateEnquiry, setStarred, setAssignee, deleteEnquiry, sendBulkEmail };

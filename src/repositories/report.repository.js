@@ -1,5 +1,6 @@
 import pool from '../config/db.js';
 import { parsePagination, paginatedResult } from '../validators/common.validator.js';
+import { UNASSIGNED } from './enquiry.repository.js';
 
 async function candidateFilterReport(filters = {}, client = pool) {
   const { page, limit, offset } = parsePagination(filters);
@@ -273,6 +274,12 @@ async function enquiryFigures(filters = {}, client = pool) {
   }
   if (filters.starred) {
     conditions.push("eq.is_starred = TRUE");
+  }
+  if (filters.assigned_to === UNASSIGNED) {
+    conditions.push("(eq.assigned_to IS NULL OR eq.assigned_to = '')");
+  } else if (filters.assigned_to) {
+    values.push(filters.assigned_to);
+    conditions.push(`eq.assigned_to = $${values.length}`);
   }
 
   const { rows } = await client.query(

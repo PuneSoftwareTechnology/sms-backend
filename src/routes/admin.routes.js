@@ -10,6 +10,7 @@ import testController from "../controllers/test.controller.js";
 import studentController from "../controllers/student.controller.js";
 import recruiterController from "../controllers/recruiter.controller.js";
 import enquiryController from "../controllers/enquiry.controller.js";
+import assigneeController from "../controllers/assignee.controller.js";
 import reportController from "../controllers/report.controller.js";
 import dashboardController from "../controllers/dashboard.controller.js";
 import qrController from "../controllers/qr.controller.js";
@@ -30,6 +31,7 @@ import {
   updateEnquirySchema,
   enquiryFilterSchema,
   starEnquirySchema,
+  assignEnquirySchema,
   sendBulkEmailSchema,
 } from "../validators/enquiry.validator.js";
 import {
@@ -232,6 +234,14 @@ router.patch(
   validate(starEnquirySchema),
   asyncHandler(enquiryController.starEnquiry),
 );
+router.patch(
+  "/enquiries/:id/assignee",
+  validate(assignEnquirySchema),
+  asyncHandler(enquiryController.assignEnquiry),
+);
+// Names for the Assigned To dropdown. Super admins edit the list under
+// /super-admin/assignees.
+router.get("/assignees", asyncHandler(assigneeController.listAssignees));
 router.delete(
   "/enquiries/:id",
   validate(uuidIdParamSchema),

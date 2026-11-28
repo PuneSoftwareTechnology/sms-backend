@@ -16,6 +16,7 @@ async function listEnquiries(req, res) {
     course: req.query.course,
     enquiryType: req.query.enquiryType,
     starred: req.query.starred,
+    assignedTo: req.query.assignedTo,
     page: req.query.page,
     limit: req.query.limit,
   });
@@ -38,6 +39,14 @@ async function starEnquiry(req, res) {
   return ok(res, row, row.is_starred ? "Enquiry starred" : "Enquiry unstarred");
 }
 
+async function assignEnquiry(req, res) {
+  const row = await enquiryService.setAssignee(
+    req.validated.params.id,
+    req.validated.body.assignedTo,
+  );
+  return ok(res, row, row.assigned_to ? "Enquiry assigned" : "Assignment cleared");
+}
+
 async function deleteEnquiry(req, res) {
   const row = await enquiryService.deleteEnquiry(req.params.id);
   return ok(res, row, "Enquiry deleted");
@@ -49,6 +58,6 @@ async function sendBulkEmail(req, res) {
   return ok(res, results, `${results.sent} email(s) sent successfully`);
 }
 
-export { createEnquiry, listEnquiries, updateEnquiry, starEnquiry, deleteEnquiry, sendBulkEmail };
+export { createEnquiry, listEnquiries, updateEnquiry, starEnquiry, assignEnquiry, deleteEnquiry, sendBulkEmail };
 
-export default { createEnquiry, listEnquiries, updateEnquiry, starEnquiry, deleteEnquiry, sendBulkEmail };
+export default { createEnquiry, listEnquiries, updateEnquiry, starEnquiry, assignEnquiry, deleteEnquiry, sendBulkEmail };

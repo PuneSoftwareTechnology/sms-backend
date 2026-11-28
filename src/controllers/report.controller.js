@@ -134,6 +134,9 @@ async function enquiryFigures(req, res) {
   if (req.query.starred === 'true') {
     filters.starred = true;
   }
+  if (req.query.assigned_to && req.query.assigned_to !== 'All') {
+    filters.assigned_to = req.query.assigned_to;
+  }
   const rows = await reportService.enquiryFigures(filters);
   return ok(res, rows, 'Enquiry figures fetched');
 }

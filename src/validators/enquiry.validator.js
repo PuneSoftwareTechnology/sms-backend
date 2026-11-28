@@ -46,7 +46,22 @@ const enquiryFilterSchema = z.object({
     demoStatus: z.string().optional(),
     enquiryType: z.string().optional(),
     starred: z.enum(["true", "false"]).optional(),
+    assignedTo: z.string().max(100).optional(),
   }),
+});
+
+// null (or "") clears the field; any other value must be on the assignees list.
+const assignEnquirySchema = z.object({
+  body: z.object({
+    assignedTo: z
+      .string()
+      .trim()
+      .max(100)
+      .nullable()
+      .transform((v) => (v ? v : null)),
+  }),
+  params: z.object({ id: z.string().uuid() }),
+  query: z.object({}).optional(),
 });
 
 const starEnquirySchema = z.object({
@@ -65,11 +80,12 @@ const sendBulkEmailSchema = z.object({
   query: z.object({}).optional(),
 });
 
-export { createEnquirySchema, updateEnquirySchema, enquiryFilterSchema, starEnquirySchema, sendBulkEmailSchema };
+export { createEnquirySchema, updateEnquirySchema, enquiryFilterSchema, starEnquirySchema, assignEnquirySchema, sendBulkEmailSchema };
 export default {
   createEnquirySchema,
   updateEnquirySchema,
   enquiryFilterSchema,
   starEnquirySchema,
+  assignEnquirySchema,
   sendBulkEmailSchema,
 };

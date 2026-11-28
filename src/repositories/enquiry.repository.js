@@ -1,5 +1,8 @@
 import pool from "../config/db.js";
 
+/** Filter value meaning "no one assigned" — a name can't start with "__". */
+const UNASSIGNED = "__none__";
+
 async function createEnquiry(payload, client = pool) {
   const demoStatus = payload.demoStatus || "PENDING";
   const demoDate =
@@ -65,6 +68,12 @@ async function listEnquiries(filters = {}, client = pool) {
     conditions.push("is_starred = TRUE");
   } else if (filters.starred === "false") {
     conditions.push("is_starred = FALSE");
+  }
+  if (filters.assignedTo === UNASSIGNED) {
+    conditions.push("(assigned_to IS NULL OR assigned_to = '')");
+  } else if (filters.assignedTo) {
+    values.push(filters.assignedTo);
+    conditions.push(`assigned_to = $${values.length}`);
   }
 
   const where = conditions.join(" AND ");
@@ -195,6 +204,14 @@ async function setStarred(id, starred, client = pool) {
   return rows[0] || null;
 }
 
+async function setAssignee(id, assignedTo, client = pool) {
+  const { rows } = await client.query(
+    "UPDATE enquiries SET assigned_to = $1, updated_at = NOW() WHERE id = $2 RETURNING *",
+    [assignedTo, id],
+  );
+  return rows[0] || null;
+}
+
 async function updateLeadStatus(enquiryId, status, client = pool) {
   const { rows } = await client.query(
     `
@@ -210,12 +227,14 @@ async function updateLeadStatus(enquiryId, status, client = pool) {
 }
 
 export {
+  UNASSIGNED,
   createEnquiry,
   listEnquiries,
   updateEnquiry,
   deleteEnquiry,
   updateLeadStatus,
   setStarred,
+  setAssignee,
   findById,
   findContactsByIds,
 };
@@ -227,6 +246,7 @@ export default {
   deleteEnquiry,
   updateLeadStatus,
   setStarred,
+  setAssignee,
   findById,
   findContactsByIds,
 };
