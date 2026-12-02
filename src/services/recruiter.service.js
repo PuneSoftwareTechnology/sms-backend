@@ -5,15 +5,39 @@ import recruiterRepository from "../repositories/recruiter.repository.js";
 import enrollmentRepository from "../repositories/enrollment.repository.js";
 import userRepository from "../repositories/user.repository.js";
 import studentRepository from "../repositories/student.repository.js";
+import studentService from "./student.service.js";
 import emailService from "./email.service.js";
 import s3Service from "../utils/s3.service.js";
 
 const MAX_DOWNLOADS = 100;
 
+/**
+ * Recruiters can still hold a removed student's ID from an open page or an old
+ * shortlist, so every by-ID action checks the student hasn't been taken off
+ * the portal. 404 so the response doesn't reveal the student exists.
+ */
+async function assertVisibleToRecruiters(studentId) {
+  const hidden = await recruiterRepository.findHiddenStudentIds([studentId]);
+  if (hidden.length) {
+    throw new ApiError(404, "Candidate is no longer available");
+  }
+}
+
+async function withoutHiddenStudents(studentIds) {
+  const hidden = new Set(await recruiterRepository.findHiddenStudentIds(studentIds));
+  return studentIds.filter((id) => !hidden.has(id));
+}
+
+async function getCandidateProfile(studentId) {
+  await assertVisibleToRecruiters(studentId);
+  return studentService.getMyFullProfile(studentId);
+}
+
 async function filterCandidates(filters, recruiterId) {
   const [paginated, courses, cities, areas, experienceYears] = await Promise.all([
     recruiterRepository.findCandidates(filters, recruiterId),
-    enrollmentRepository.getDistinctCompletedCourses(),
+    // In Progress students are listed too, so offer every course
+    enrollmentRepository.getDistinctCourses(),
     recruiterRepository.getDistinctCities(),
     recruiterRepository.getDistinctAreas(),
     recruiterRepository.getDistinctExperienceYears(),
@@ -29,6 +53,8 @@ async function downloadCv(recruiterId, studentId) {
   if (totalDownloads >= MAX_DOWNLOADS) {
     throw new ApiError(403, "Download limit reached");
   }
+
+  await assertVisibleToRecruiters(studentId);
 
   const cv = await studentRepository.findCvByStudentId(studentId);
   if (!cv || !cv.file_url) {
@@ -59,6 +85,8 @@ async function getDownloadCount(recruiterId) {
 }
 
 async function shortlistCandidate(payload) {
+  await assertVisibleToRecruiters(payload.studentId);
+
   const exists = await recruiterRepository.shortlistExists(payload);
   if (exists) {
     throw new ApiError(409, "Candidate already shortlisted for this course");
@@ -91,7 +119,11 @@ async function bulkRemoveShortlist(recruiterId, studentIds) {
   return { removed };
 }
 
-async function bulkShortlist(recruiterId, items) {
+async function bulkShortlist(recruiterId, requestedItems) {
+  const visibleIds = new Set(
+    await withoutHiddenStudents(requestedItems.map((item) => item.studentId)),
+  );
+  const items = requestedItems.filter((item) => visibleIds.has(item.studentId));
   const shortlisted = await recruiterRepository.bulkInsertShortlists(recruiterId, items);
 
   // Send shortlist notifications in the background (fire-and-forget)
@@ -101,7 +133,7 @@ async function bulkShortlist(recruiterId, items) {
       .catch((err) => console.error(`[Email] Bulk shortlist notification failed for ${item.studentId}:`, err.message));
   }
 
-  return { shortlisted, skipped: items.length - shortlisted };
+  return { shortlisted, skipped: requestedItems.length - shortlisted };
 }
 
 async function createRecruiter(payload) {
@@ -170,6 +202,7 @@ async function getAllRecruiters(filters = {}) {
 }
 
 async function sendEmailToStudent(recruiterId, studentId, subject, body) {
+  await assertVisibleToRecruiters(studentId);
   const student = await userRepository.findById(studentId);
   if (!student || !student.email) {
     throw new ApiError(404, "Student not found");
@@ -187,7 +220,7 @@ async function sendEmailToStudent(recruiterId, studentId, subject, body) {
 
 async function sendBulkEmailToStudents(recruiterId, studentIds, subject, body) {
   const recipients = [];
-  for (const id of studentIds) {
+  for (const id of await withoutHiddenStudents(studentIds)) {
     const student = await userRepository.findById(id);
     if (student?.email) {
       recipients.push({ name: student.name, email: student.email });
@@ -203,6 +236,7 @@ async function sendBulkEmailToStudents(recruiterId, studentIds, subject, body) {
 
 export {
   filterCandidates,
+  getCandidateProfile,
   downloadCv,
   getDownloadCount,
   shortlistCandidate,
@@ -221,6 +255,7 @@ export {
 
 export default {
   filterCandidates,
+  getCandidateProfile,
   downloadCv,
   getDownloadCount,
   shortlistCandidate,

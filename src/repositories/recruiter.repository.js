@@ -1,88 +1,77 @@
 import pool from "../config/db.js";
 import { parsePagination, paginatedResult } from '../validators/common.validator.js';
+import {
+  REPORTABLE_ENROLLMENT,
+  courseStatusCondition,
+  TECHNICAL_SCORE_PCT,
+  allRowsResult,
+} from './reportScope.js';
+
+// Shortlist rows are kept when an admin takes a student off the recruiter
+// portal, so restoring them brings the shortlist back; they are only hidden.
+const NOT_HIDDEN_FROM_RECRUITERS = `NOT EXISTS (
+  SELECT 1 FROM student_profiles hsp
+  WHERE hsp.user_id = rs.student_id AND hsp.recruiter_hidden_reason IS NOT NULL
+)`;
+
+/** IDs among `studentIds` that an admin has taken off the recruiter portal. */
+async function findHiddenStudentIds(studentIds, client = pool) {
+  if (!studentIds.length) return [];
+  const { rows } = await client.query(
+    `SELECT user_id FROM student_profiles
+     WHERE user_id = ANY($1::uuid[]) AND recruiter_hidden_reason IS NOT NULL`,
+    [studentIds],
+  );
+  return rows.map((r) => r.user_id);
+}
 
 async function findCandidates(filters = {}, recruiterId, client = pool) {
-  const { page, limit, offset } = parsePagination(filters);
-
-  // Build filter conditions — count query params start at $1
-  const filterValues = [];
-  const conditions = ["u.role = 'STUDENT'", "u.is_approved = true", "e.completion_status = 'COMPLETED'"];
+  // $1 is the recruiter (for the shortlist join); filter params follow
+  const values = [recruiterId];
+  const conditions = [
+    "u.role = 'STUDENT'",
+    "u.is_approved = true",
+    // Every non-dropout student is listed, In Progress as well as Completed
+    REPORTABLE_ENROLLMENT,
+    // Admins take placed / unresponsive students off the portal
+    "sp.recruiter_hidden_reason IS NULL",
+  ];
 
   if (filters.city) {
-    filterValues.push(filters.city);
-    conditions.push(`sp.city = $${filterValues.length}`);
+    values.push(filters.city);
+    conditions.push(`sp.city = $${values.length}`);
   }
   if (filters.area) {
-    filterValues.push(filters.area);
-    conditions.push(`sp.area = $${filterValues.length}`);
+    values.push(filters.area);
+    conditions.push(`sp.area = $${values.length}`);
   }
   if (filters.course) {
-    filterValues.push(filters.course);
-    conditions.push(`e.course = $${filterValues.length}`);
+    values.push(filters.course);
+    conditions.push(`e.course = $${values.length}`);
   }
+  const courseStatus = courseStatusCondition(filters.courseStatus);
+  if (courseStatus) conditions.push(courseStatus);
   if (filters.minExperience !== undefined) {
-    filterValues.push(filters.minExperience);
-    conditions.push(`COALESCE(sp.it_exp_years, 0) >= $${filterValues.length}`);
+    values.push(filters.minExperience);
+    conditions.push(`COALESCE(sp.it_exp_years, 0) >= $${values.length}`);
   }
   if (filters.maxExperience !== undefined) {
-    filterValues.push(filters.maxExperience);
-    conditions.push(`COALESCE(sp.it_exp_years, 0) <= $${filterValues.length}`);
+    values.push(filters.maxExperience);
+    conditions.push(`COALESCE(sp.it_exp_years, 0) <= $${values.length}`);
   }
   if (filters.minTechnicalScore !== undefined) {
-    filterValues.push(filters.minTechnicalScore);
-    conditions.push(
-      `(CASE WHEN COALESCE(ts.total_marks, 0) > 0
-             THEN (ts.marks_scored::numeric / ts.total_marks) * 100
-             ELSE 0 END) >= $${filterValues.length}`,
-    );
+    values.push(filters.minTechnicalScore);
+    conditions.push(`${TECHNICAL_SCORE_PCT} >= $${values.length}`);
   }
   if (filters.minCommunicationScore !== undefined) {
-    filterValues.push(filters.minCommunicationScore);
-    conditions.push(`COALESCE(ev.communication_score, 0) >= $${filterValues.length}`);
+    values.push(filters.minCommunicationScore);
+    conditions.push(`COALESCE(ev.communication_score, 0) >= $${values.length}`);
   }
   if (filters.shortlistedOnly) {
     conditions.push('rs.id IS NOT NULL');
   }
 
-  const whereClause = conditions.join(" AND ");
-
-  // Shared FROM clause — joins for ts/ev are needed by both count and main queries
-  // because score filters may reference them. LEFT JOINs are 1:1 here so they don't
-  // multiply rows.
-  const fromClause = `
-    FROM users u
-    LEFT JOIN student_profiles sp ON u.id = sp.user_id
-    LEFT JOIN enrollments e ON u.id = e.student_id AND e.deleted = FALSE
-    LEFT JOIN evaluations ev ON ev.enrollment_id = e.id
-    LEFT JOIN (
-      SELECT a.user_id, t.course,
-             SUM(a.score)::int       AS marks_scored,
-             SUM(a.total_marks)::int AS total_marks
-      FROM attempts a
-      JOIN tests t ON a.test_id = t.id
-      WHERE a.status IN ('submitted', 'expired') AND a.reset_at IS NULL
-      GROUP BY a.user_id, t.course
-    ) ts ON ts.user_id = u.id AND ts.course = e.course
-  `;
-
-  // Count query — recruiterId is appended last so the rs join can reference it
-  const countValues = [...filterValues, recruiterId];
-  const countRsJoin = `
-    LEFT JOIN recruiter_shortlists rs
-      ON rs.student_id = u.id AND rs.recruiter_id = $${countValues.length} AND rs.course = e.course
-  `;
-  const countResult = await client.query(
-    `SELECT COUNT(*)::int AS total ${fromClause} ${countRsJoin} WHERE ${whereClause}`,
-    countValues,
-  );
-  const total = countResult.rows[0].total;
-
-  // Main query — $1 = recruiterId, filter params shift by +1, then limit/offset
-  const mainWhere = filterValues.length > 0
-    ? whereClause.replace(/\$(\d+)/g, (_, n) => `$${Number(n) + 1}`)
-    : whereClause;
-  const mainValues = [recruiterId, ...filterValues, limit, offset];
-
+  // No LIMIT: the page lists every candidate and paginates in the browser.
   const { rows } = await client.query(
     `
       SELECT
@@ -91,28 +80,41 @@ async function findCandidates(filters = {}, recruiterId, client = pool) {
         sp.city,
         sp.area,
         e.course,
+        e.completion_status           AS "completionStatus",
         COALESCE(sp.it_exp_years, 0)  AS "itExperienceYears",
         COALESCE(sp.it_exp_months, 0) AS "itExperienceMonths",
         COALESCE(ts.marks_scored, 0)::int  AS "technicalMarksScored",
         COALESCE(ts.total_marks, 0)::int   AS "technicalTotalMarks",
+        COALESCE(ev.technical_score, 0)::numeric     AS "technicalScore",
         COALESCE(ev.communication_score, 0)::numeric AS "communicationScore",
         cv.file_url                   AS "cvUrl",
         ps.file_url                   AS "projectUrl",
         CASE WHEN rs.id IS NOT NULL THEN true ELSE false END AS "isShortlisted",
         rs.created_at                 AS "shortlistedAt"
-      ${fromClause}
+      FROM users u
+      LEFT JOIN student_profiles sp ON u.id = sp.user_id
+      LEFT JOIN enrollments e ON u.id = e.student_id AND e.deleted = FALSE
+      LEFT JOIN evaluations ev ON ev.enrollment_id = e.id
+      LEFT JOIN (
+        SELECT a.user_id, t.course,
+               SUM(a.score)::int       AS marks_scored,
+               SUM(a.total_marks)::int AS total_marks
+        FROM attempts a
+        JOIN tests t ON a.test_id = t.id
+        WHERE a.status IN ('submitted', 'expired') AND a.reset_at IS NULL
+        GROUP BY a.user_id, t.course
+      ) ts ON ts.user_id = u.id AND ts.course = e.course
       LEFT JOIN cvs cv ON u.id = cv.student_id
       LEFT JOIN project_submissions ps ON ps.student_id = u.id
       LEFT JOIN recruiter_shortlists rs
         ON rs.student_id = u.id AND rs.recruiter_id = $1 AND rs.course = e.course
-      WHERE ${mainWhere}
+      WHERE ${conditions.join(" AND ")}
       ORDER BY u.created_at DESC
-      LIMIT $${mainValues.length - 1} OFFSET $${mainValues.length}
     `,
-    mainValues,
+    values,
   );
 
-  return { ...paginatedResult(rows, total, page, limit) };
+  return allRowsResult(rows);
 }
 
 async function countRecruiterDownloads(recruiterId, client = pool) {
@@ -190,7 +192,7 @@ async function getRecruiterShortlist(recruiterId, filters = {}, client = pool) {
   const countResult = await client.query(
     `SELECT COUNT(*)::int AS total FROM recruiter_shortlists rs
      JOIN enrollments e ON e.student_id = rs.student_id AND e.deleted = FALSE
-     WHERE rs.recruiter_id = $1`,
+     WHERE rs.recruiter_id = $1 AND ${NOT_HIDDEN_FROM_RECRUITERS}`,
     [recruiterId],
   );
   const total = countResult.rows[0].total;
@@ -209,7 +211,7 @@ async function getRecruiterShortlist(recruiterId, filters = {}, client = pool) {
       JOIN users u  ON rs.student_id  = u.id
       JOIN users ru ON rs.recruiter_id = ru.id
       JOIN enrollments e ON e.student_id = rs.student_id AND e.deleted = FALSE
-      WHERE rs.recruiter_id = $1
+      WHERE rs.recruiter_id = $1 AND ${NOT_HIDDEN_FROM_RECRUITERS}
       ORDER BY COALESCE(rs.shortlisted_at, rs.created_at) DESC
       LIMIT $2 OFFSET $3
     `,
@@ -219,9 +221,8 @@ async function getRecruiterShortlist(recruiterId, filters = {}, client = pool) {
 }
 
 async function getAdminRecruiterShortlist(filters = {}, client = pool) {
-  const { page, limit, offset } = parsePagination(filters);
-
-  const whereConditions = [];
+  // Dropped-out students leave this report like the other placement reports
+  const whereConditions = [REPORTABLE_ENROLLMENT];
   const whereValues = [];
 
   if (filters.recruiter) {
@@ -237,17 +238,20 @@ async function getAdminRecruiterShortlist(filters = {}, client = pool) {
     whereConditions.push(`EXTRACT(YEAR FROM COALESCE(rs.shortlisted_at, rs.created_at)) = $${whereValues.length}`);
   }
 
-  const whereClause = whereConditions.length > 0 ? `WHERE ${whereConditions.join(' AND ')}` : '';
+  // The enrollment for the shortlisted course (latest one if the course is
+  // missing). Joining every enrollment used to repeat a shortlist once per
+  // course the student had taken.
+  const enrollmentJoin = `
+    JOIN LATERAL (
+      SELECT *
+      FROM enrollments e1
+      WHERE e1.student_id = rs.student_id AND e1.deleted = FALSE
+      ORDER BY (e1.course = rs.course) DESC NULLS LAST, e1.created_at DESC
+      LIMIT 1
+    ) e ON true
+  `;
 
-  const countResult = await client.query(
-    `SELECT COUNT(*)::int AS total FROM recruiter_shortlists rs
-     JOIN enrollments e ON e.student_id = rs.student_id AND e.deleted = FALSE
-     ${whereClause}`,
-    whereValues,
-  );
-  const total = countResult.rows[0].total;
-
-  const dataValues = [...whereValues, limit, offset];
+  // No LIMIT: the page lists every shortlist and paginates in the browser.
   const { rows } = await client.query(
     `
       SELECT
@@ -256,6 +260,7 @@ async function getAdminRecruiterShortlist(filters = {}, client = pool) {
         ru.name            AS "recruiterName",
         COALESCE(rp.company_name, '') AS "companyName",
         rs.course,
+        e.completion_status AS "completionStatus",
         u.name             AS "studentName",
         rs.student_id      AS "studentId",
         COALESCE(rs.shortlisted_at, rs.created_at) AS "dateOfShortlist"
@@ -263,12 +268,11 @@ async function getAdminRecruiterShortlist(filters = {}, client = pool) {
       JOIN users u  ON rs.student_id  = u.id
       JOIN users ru ON rs.recruiter_id = ru.id
       LEFT JOIN recruiter_profiles rp ON rs.recruiter_id = rp.user_id
-      JOIN enrollments e ON e.student_id = rs.student_id AND e.deleted = FALSE
-      ${whereClause}
+      ${enrollmentJoin}
+      WHERE ${whereConditions.join(' AND ')}
       ORDER BY COALESCE(rs.shortlisted_at, rs.created_at) DESC
-      LIMIT $${whereValues.length + 1} OFFSET $${whereValues.length + 2}
     `,
-    dataValues,
+    whereValues,
   );
 
   // Fetch distinct recruiters and courses for filter dropdowns
@@ -283,7 +287,7 @@ async function getAdminRecruiterShortlist(filters = {}, client = pool) {
   );
 
   return {
-    ...paginatedResult(rows, total, page, limit),
+    ...allRowsResult(rows),
     recruiters: recruitersResult.rows,
     courses: coursesResult.rows.map((r) => r.course),
   };
@@ -468,6 +472,7 @@ async function deleteRecruiter(id, client = pool) {
 
 export {
   findCandidates,
+  findHiddenStudentIds,
   countRecruiterDownloads,
   insertDownloadLog,
   shortlistExists,
@@ -489,6 +494,7 @@ export {
 
 export default {
   findCandidates,
+  findHiddenStudentIds,
   countRecruiterDownloads,
   insertDownloadLog,
   shortlistExists,

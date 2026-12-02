@@ -1,11 +1,17 @@
 import recruiterService from "../services/recruiter.service.js";
 import { ok } from "../utils/apiResponse.js";
 
+async function getCandidateProfile(req, res) {
+  const profile = await recruiterService.getCandidateProfile(req.params.userId);
+  return ok(res, profile, "Profile fetched");
+}
+
 async function filterCandidates(req, res) {
   const filters = {
     city: req.query.city,
     area: req.query.area,
     course: req.query.course,
+    courseStatus: req.query.courseStatus,
     minExperience: req.query.minExperience
       ? Number(req.query.minExperience)
       : undefined,
@@ -125,6 +131,7 @@ async function bulkSendEmail(req, res) {
 
 export {
   filterCandidates,
+  getCandidateProfile,
   downloadCv,
   downloadCvByParam,
   getDownloadCount,
@@ -145,6 +152,7 @@ export {
 
 export default {
   filterCandidates,
+  getCandidateProfile,
   downloadCv,
   downloadCvByParam,
   getDownloadCount,

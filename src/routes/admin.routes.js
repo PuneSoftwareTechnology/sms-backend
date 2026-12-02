@@ -19,6 +19,7 @@ import courseController from "../controllers/course.controller.js";
 import trainerController from "../controllers/trainer.controller.js";
 import { updateBatchEndDateSchema, updateEnrollmentSchema } from "../validators/enrollment.validator.js";
 import { createPaymentSchema } from "../validators/payment.validator.js";
+import { enrollmentEvaluationSchema } from "../validators/student.validator.js";
 import {
   createTestSchema,
   updateTestSchema,
@@ -36,7 +37,9 @@ import {
 } from "../validators/enquiry.validator.js";
 import {
   candidateFilterReportSchema,
+  placementReportSchema,
   feeDueSchema,
+  recruiterVisibilitySchema,
 } from "../validators/report.validator.js";
 import {
   updateTrainerPayoutSchema,
@@ -190,6 +193,12 @@ router.put(
   validate(evaluationIdParamSchema),
   asyncHandler(studentController.updateCommunicationScore),
 );
+// Rate a course even if it has no evaluation yet (one is created)
+router.put(
+  "/enrollments/:enrollmentId/evaluation",
+  validate(enrollmentEvaluationSchema),
+  asyncHandler(studentController.updateEvaluationByEnrollment),
+);
 
 router.post(
   "/recruiters",
@@ -269,6 +278,11 @@ router.post(
   "/reports/candidates/add-comment",
   asyncHandler(reportController.addBulkComment),
 );
+router.post(
+  "/reports/candidates/recruiter-visibility",
+  validate(recruiterVisibilitySchema),
+  asyncHandler(reportController.setRecruiterVisibility),
+);
 router.put(
   "/reports/candidates/:enrollmentId/remark",
   asyncHandler(reportController.updateCandidateRemark),
@@ -288,6 +302,7 @@ router.get(
 );
 router.get(
   "/reports/placement",
+  validate(placementReportSchema),
   asyncHandler(reportController.placementReport),
 );
 router.put(

@@ -17,7 +17,11 @@ async function getMyProfile(req, res) {
 }
 
 async function getStudentProfile(req, res) {
-  const profile = await studentService.getMyFullProfile(req.params.userId);
+  // Admins rate courses from this profile, so they get every enrolled course
+  const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(req.user?.role);
+  const profile = await studentService.getMyFullProfile(req.params.userId, {
+    includeUnratedCourses: isAdmin,
+  });
   return ok(res, profile, 'Profile fetched');
 }
 
@@ -47,12 +51,21 @@ async function uploadCv(req, res) {
 }
 
 async function updateCommunicationScore(req, res) {
-  const { communicationScore, scopeForImprovement, trainerRemark } = req.body;
+  const { communicationScore, technicalScore, scopeForImprovement, trainerRemark } = req.body;
   const updated = await studentService.updateEvaluation(
     req.params.evaluationId,
-    { communicationScore, scopeForImprovement, trainerRemark },
+    { communicationScore, technicalScore, scopeForImprovement, trainerRemark },
   );
   return ok(res, updated, 'Evaluation updated');
+}
+
+/** Admin rating of a course; creates the evaluation if the course has none. */
+async function updateEvaluationByEnrollment(req, res) {
+  const saved = await studentService.updateEvaluationByEnrollment(
+    req.validated.params.enrollmentId,
+    req.validated.body,
+  );
+  return ok(res, saved, 'Evaluation updated');
 }
 
 async function deleteProject(req, res) {
@@ -88,6 +101,7 @@ export {
   uploadCv,
   uploadCertificate,
   updateCommunicationScore,
+  updateEvaluationByEnrollment,
   getUploadUrl,
   confirmUpload,
 };
@@ -105,6 +119,7 @@ export default {
   uploadCv,
   uploadCertificate,
   updateCommunicationScore,
+  updateEvaluationByEnrollment,
   getUploadUrl,
   confirmUpload,
 };

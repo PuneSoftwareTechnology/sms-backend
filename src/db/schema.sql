@@ -65,6 +65,11 @@ CREATE TABLE IF NOT EXISTS student_profiles (
   non_it_exp_years INT DEFAULT 0,
   non_it_exp_months INT DEFAULT 0,
   certifications JSONB DEFAULT '[]',
+  -- NULL = shown to recruiters; otherwise why an admin took them off the
+  -- recruiter portal (PLACED | NOT_LOOKING | NOT_RESPONDING | OTHER)
+  recruiter_hidden_reason VARCHAR(30),
+  recruiter_hidden_at TIMESTAMP,
+  recruiter_hidden_by UUID REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

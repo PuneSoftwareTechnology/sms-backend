@@ -36,7 +36,7 @@ const INTERN_ALLOWED_ROUTES = [
   { methods: ["GET"], path: /^\/reports\/candidates\/[^/]+\/cv$/ },
   {
     methods: ["POST"],
-    path: /^\/reports\/candidates\/(download-cvs|send-email|add-comment)$/,
+    path: /^\/reports\/candidates\/(download-cvs|send-email|add-comment|recruiter-visibility)$/,
   },
   { methods: ["PUT"], path: /^\/reports\/candidates\/[^/]+\/remark$/ },
   { methods: ["GET"], path: /^\/reports\/placement$/ },

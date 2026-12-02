@@ -44,6 +44,7 @@ const candidateFilterQuerySchema = z.object({
     city: z.string().optional(),
     area: z.string().optional(),
     course: z.string().optional(),
+    courseStatus: z.enum(['IN_PROGRESS', 'COMPLETED']).optional(),
     minExperience: z.string().optional(),
     maxExperience: z.string().optional(),
     minTechnicalScore: z.string().optional(),

@@ -58,5 +58,19 @@ const uploadConfirmSchema = z.object({
   query: z.object({}).optional(),
 });
 
-export { signupSchema, updateProfileSchema, uploadUrlSchema, uploadConfirmSchema };
-export default { signupSchema, updateProfileSchema, uploadUrlSchema, uploadConfirmSchema };
+// Admin rating of one course (enrollment); scores are out of 10
+const enrollmentEvaluationSchema = z.object({
+  body: z.object({
+    technicalScore: z.number().min(0).max(10).optional(),
+    communicationScore: z.number().min(0).max(10).optional(),
+    scopeForImprovement: z.string().max(5000).optional(),
+    trainerRemark: z.string().max(5000).optional(),
+  }).refine((b) => Object.values(b).some((v) => v !== undefined), {
+    message: 'Nothing to update',
+  }),
+  params: z.object({ enrollmentId: z.string().uuid() }),
+  query: z.object({}).optional(),
+});
+
+export { signupSchema, updateProfileSchema, uploadUrlSchema, uploadConfirmSchema, enrollmentEvaluationSchema };
+export default { signupSchema, updateProfileSchema, uploadUrlSchema, uploadConfirmSchema, enrollmentEvaluationSchema };

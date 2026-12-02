@@ -13,8 +13,8 @@ async function candidateFilter(req, res) {
     maxExperience: req.query.maxExperience,
     minTechnicalRating: req.query.minTechnicalRating,
     minCommunicationRating: req.query.minCommunicationRating,
-    page: req.query.page,
-    limit: req.query.limit,
+    courseStatus: req.query.courseStatus,
+    hrPortal: req.query.hrPortal,
   });
   return ok(res, rows, 'Candidate filter report fetched');
 }
@@ -58,6 +58,16 @@ async function sendBulkEmail(req, res) {
   const students = await reportService.getStudentEmails(studentIds);
   const results = await emailService.sendBulkCustomEmail({ recipients: students, subject, body });
   return ok(res, results, `${results.sent} email(s) sent successfully`);
+}
+
+async function setRecruiterVisibility(req, res) {
+  const { studentIds, reason } = req.validated.body;
+  const result = await reportService.setRecruiterVisibility(studentIds, reason, req.user.id);
+  return ok(
+    res,
+    result,
+    reason ? 'Removed from recruiter portal' : 'Restored to recruiter portal',
+  );
 }
 
 async function addBulkComment(req, res) {
@@ -152,8 +162,8 @@ async function placementReport(req, res) {
     toDate: req.query.toDate,
     course: req.query.course,
     status: req.query.status,
-    page: req.query.page,
-    limit: req.query.limit,
+    courseStatus: req.query.courseStatus,
+    hrPortal: req.query.hrPortal,
   });
   return ok(res, result, 'Placement report fetched');
 }
@@ -174,6 +184,6 @@ async function revertPlacementContact(req, res) {
   return ok(res, result, 'Placement contact reverted');
 }
 
-export { candidateFilter, feeDue, enrollmentFigures, enquiryFigures, placementReport, updatePlacementContact, revertPlacementContact, downloadBulkCvs, downloadSingleCv, sendBulkEmail, addBulkComment, updateCandidateRemark };
+export { candidateFilter, setRecruiterVisibility, feeDue, enrollmentFigures, enquiryFigures, placementReport, updatePlacementContact, revertPlacementContact, downloadBulkCvs, downloadSingleCv, sendBulkEmail, addBulkComment, updateCandidateRemark };
 
-export default { candidateFilter, feeDue, enrollmentFigures, enquiryFigures, placementReport, updatePlacementContact, revertPlacementContact, downloadBulkCvs, downloadSingleCv, sendBulkEmail, addBulkComment, updateCandidateRemark };
+export default { candidateFilter, setRecruiterVisibility, feeDue, enrollmentFigures, enquiryFigures, placementReport, updatePlacementContact, revertPlacementContact, downloadBulkCvs, downloadSingleCv, sendBulkEmail, addBulkComment, updateCandidateRemark };

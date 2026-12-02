@@ -1,11 +1,31 @@
 import pool from '../config/db.js';
 import { parsePagination, paginatedResult } from '../validators/common.validator.js';
 import { UNASSIGNED } from './enquiry.repository.js';
+import {
+  REPORTABLE_ENROLLMENT,
+  courseStatusCondition,
+  TECHNICAL_SCORE_PCT,
+  allRowsResult,
+} from './reportScope.js';
+
+/**
+ * HR (recruiter) portal filter. INCLUDED mirrors the extra rules in
+ * recruiter.repository findCandidates: login approved and not excluded.
+ * Expects `u` (users) and `sp` (student_profiles).
+ */
+function hrPortalCondition(value) {
+  if (value === 'INCLUDED') {
+    return 'u.is_approved = true AND sp.recruiter_hidden_reason IS NULL';
+  }
+  if (value === 'EXCLUDED') return 'sp.recruiter_hidden_reason IS NOT NULL';
+  return null;
+}
 
 async function candidateFilterReport(filters = {}, client = pool) {
-  const { page, limit, offset } = parsePagination(filters);
   const values = [];
-  const conditions = ["u.role = 'STUDENT'", "e.deleted = FALSE", "e.completion_status != 'DROPOUT'"];
+  const conditions = ["u.role = 'STUDENT'", REPORTABLE_ENROLLMENT];
+  const courseStatus = courseStatusCondition(filters.courseStatus);
+  if (courseStatus) conditions.push(courseStatus);
 
   if (filters.city && filters.city !== 'ALL') {
     values.push(filters.city);
@@ -28,39 +48,18 @@ async function candidateFilterReport(filters = {}, client = pool) {
     conditions.push(`COALESCE(sp.it_exp_years, 0) <= $${values.length}`);
   }
   if (filters.minTechnicalRating) {
-    values.push(Number(filters.minTechnicalRating));
-    conditions.push(`CASE WHEN COALESCE(ts.total_marks, 0) > 0 THEN (ts.marks_scored::numeric / ts.total_marks) * 100 ELSE 0 END >= $${values.length}`);
+    // The filter is a rating out of 10 (the page's input is 1–10)
+    values.push(Number(filters.minTechnicalRating) * 10);
+    conditions.push(`${TECHNICAL_SCORE_PCT} >= $${values.length}`);
   }
   if (filters.minCommunicationRating) {
     values.push(Number(filters.minCommunicationRating));
     conditions.push(`COALESCE(ev.communication_score, 0) >= $${values.length}`);
   }
+  const hrPortal = hrPortalCondition(filters.hrPortal);
+  if (hrPortal) conditions.push(hrPortal);
 
-  const whereClause = conditions.join(' AND ');
-  const countValues = [...values];
-
-  const countResult = await client.query(
-    `SELECT COUNT(*)::int AS total
-     FROM users u
-     JOIN student_profiles sp ON u.id = sp.user_id
-     JOIN enrollments e ON u.id = e.student_id AND e.deleted = FALSE
-     LEFT JOIN evaluations ev ON ev.enrollment_id = e.id
-     LEFT JOIN (
-       SELECT a.user_id, t.course,
-              SUM(a.score)::int       AS marks_scored,
-              SUM(a.total_marks)::int AS total_marks
-       FROM attempts a
-       JOIN tests t ON a.test_id = t.id
-       WHERE a.status IN ('submitted', 'expired') AND a.reset_at IS NULL
-       GROUP BY a.user_id, t.course
-     ) ts ON ts.user_id = u.id AND ts.course = e.course
-     WHERE ${whereClause}`,
-    countValues,
-  );
-  const total = countResult.rows[0].total;
-
-  values.push(limit, offset);
-
+  // No LIMIT: the page lists every candidate and paginates in the browser.
   const { rows } = await client.query(
     `
       SELECT
@@ -75,9 +74,13 @@ async function candidateFilterReport(filters = {}, client = pool) {
         COALESCE(sp.it_exp_years, 0)::int           AS "itExperienceYears",
         COALESCE(ts.marks_scored, 0)::int            AS "technicalMarksScored",
         COALESCE(ts.total_marks, 0)::int             AS "technicalTotalMarks",
+        COALESCE(ev.technical_score, 0)::numeric     AS "technicalScore",
         COALESCE(ev.communication_score, 0)::numeric AS "communicationScore",
         COALESCE(ev.trainer_remark, cc.comment)      AS "remarks",
-        cv.file_url                                  AS "cvUrl"
+        cv.file_url                                  AS "cvUrl",
+        u.is_approved                                AS "isApproved",
+        sp.recruiter_hidden_reason                   AS "recruiterHiddenReason",
+        sp.recruiter_hidden_at                       AS "recruiterHiddenAt"
       FROM users u
       JOIN student_profiles sp ON u.id = sp.user_id
       JOIN enrollments e ON u.id = e.student_id AND e.deleted = FALSE
@@ -95,14 +98,32 @@ async function candidateFilterReport(filters = {}, client = pool) {
         WHERE a.status IN ('submitted', 'expired') AND a.reset_at IS NULL
         GROUP BY a.user_id, t.course
       ) ts ON ts.user_id = u.id AND ts.course = e.course
-      WHERE ${whereClause}
+      WHERE ${conditions.join(' AND ')}
       ORDER BY u.name ASC
-      LIMIT $${values.length - 1} OFFSET $${values.length}
     `,
     values,
   );
 
-  return paginatedResult(rows, total, page, limit);
+  return allRowsResult(rows);
+}
+
+/**
+ * Takes students off the recruiter portal (reason = PLACED | NOT_LOOKING | ...)
+ * or, with reason = null, puts them back. Returns how many students changed.
+ */
+async function setRecruiterVisibility(studentIds, reason, changedBy, client = pool) {
+  const { rowCount } = await client.query(
+    `
+      UPDATE student_profiles
+      SET recruiter_hidden_reason = $2::varchar,
+          recruiter_hidden_at     = CASE WHEN $2::varchar IS NULL THEN NULL ELSE NOW() END,
+          recruiter_hidden_by     = CASE WHEN $2::varchar IS NULL THEN NULL ELSE $3::uuid END,
+          updated_at              = NOW()
+      WHERE user_id = ANY($1::uuid[])
+    `,
+    [studentIds, reason, changedBy],
+  );
+  return rowCount;
 }
 
 async function addBulkComment(studentIds, comment, addedBy, client = pool) {
@@ -298,64 +319,16 @@ async function enquiryFigures(filters = {}, client = pool) {
   return rows;
 }
 
-async function placementNotContacted(filters = {}, client = pool) {
-  const { page, limit, offset } = parsePagination(filters);
+/**
+ * One tab of the Placement Report. Every non-dropout student is listed (In
+ * Progress too, not only courses that ended 60+ days ago), split by whether
+ * they've been contacted.
+ */
+async function placementRows(filters, contacted, client) {
   const values = [];
   const conditions = [
-    "e.deleted = FALSE",
-    "e.contacted_date IS NULL",
-    "e.end_date IS NOT NULL",
-    "e.end_date + INTERVAL '60 days' <= CURRENT_DATE",
-  ];
-
-  if (filters.fromDate) {
-    values.push(filters.fromDate);
-    conditions.push(`e.start_date >= $${values.length}`);
-  }
-  if (filters.toDate) {
-    values.push(filters.toDate);
-    conditions.push(`e.start_date <= $${values.length}`);
-  }
-
-  const whereClause = conditions.join(" AND ");
-  const countValues = [...values];
-
-  const countResult = await client.query(
-    `SELECT COUNT(*)::int AS total FROM enrollments e WHERE ${whereClause}`,
-    countValues,
-  );
-  const total = countResult.rows[0].total;
-
-  values.push(limit, offset);
-
-  const { rows } = await client.query(
-    `
-      SELECT
-        e.id,
-        u.name,
-        u.phone,
-        e.course,
-        e.end_date          AS "courseEndDate",
-        e.placement_status  AS "placementStatus",
-        e.company_name      AS "companyName",
-        e.contacted_date    AS "contactedDate"
-      FROM enrollments e
-      JOIN users u ON e.student_id = u.id
-      WHERE ${whereClause}
-      ORDER BY e.end_date ASC, u.name ASC
-      LIMIT $${values.length - 1} OFFSET $${values.length}
-    `,
-    values,
-  );
-  return paginatedResult(rows, total, page, limit);
-}
-
-async function placementContacted(filters = {}, client = pool) {
-  const { page, limit, offset } = parsePagination(filters);
-  const values = [];
-  const conditions = [
-    "e.deleted = FALSE",
-    "e.contacted_date IS NOT NULL",
+    REPORTABLE_ENROLLMENT,
+    contacted ? "e.contacted_date IS NOT NULL" : "e.contacted_date IS NULL",
   ];
 
   if (filters.fromDate) {
@@ -370,42 +343,51 @@ async function placementContacted(filters = {}, client = pool) {
     values.push(filters.course);
     conditions.push(`e.course = $${values.length}`);
   }
-  if (filters.status) {
+  // Placement status only means something once a student has been contacted
+  if (contacted && filters.status) {
     values.push(filters.status);
     conditions.push(`e.placement_status = $${values.length}`);
   }
+  const courseStatus = courseStatusCondition(filters.courseStatus);
+  if (courseStatus) conditions.push(courseStatus);
+  const hrPortal = hrPortalCondition(filters.hrPortal);
+  if (hrPortal) conditions.push(hrPortal);
 
-  const whereClause = conditions.join(" AND ");
-  const countValues = [...values];
-
-  const countResult = await client.query(
-    `SELECT COUNT(*)::int AS total FROM enrollments e WHERE ${whereClause}`,
-    countValues,
-  );
-  const total = countResult.rows[0].total;
-
-  values.push(limit, offset);
-
+  // No LIMIT: the page lists every student and paginates in the browser.
   const { rows } = await client.query(
     `
       SELECT
         e.id,
+        e.student_id        AS "studentId",
         u.name,
         u.phone,
         e.course,
-        e.end_date          AS "courseEndDate",
+        e.completion_status AS "completionStatus",
+        -- Only a completed course has a meaningful end date
+        CASE WHEN e.completion_status = 'COMPLETED' THEN e.end_date END AS "courseEndDate",
         e.placement_status  AS "placementStatus",
         e.company_name      AS "companyName",
-        e.contacted_date    AS "contactedDate"
+        e.contacted_date    AS "contactedDate",
+        u.is_approved       AS "isApproved",
+        sp.recruiter_hidden_reason AS "recruiterHiddenReason",
+        sp.recruiter_hidden_at     AS "recruiterHiddenAt"
       FROM enrollments e
       JOIN users u ON e.student_id = u.id
-      WHERE ${whereClause}
-      ORDER BY e.contacted_date DESC, u.name ASC
-      LIMIT $${values.length - 1} OFFSET $${values.length}
+      LEFT JOIN student_profiles sp ON sp.user_id = e.student_id
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY ${contacted ? "e.contacted_date DESC" : "e.end_date ASC NULLS LAST"}, u.name ASC
     `,
     values,
   );
-  return paginatedResult(rows, total, page, limit);
+  return allRowsResult(rows);
+}
+
+async function placementNotContacted(filters = {}, client = pool) {
+  return placementRows(filters, false, client);
+}
+
+async function placementContacted(filters = {}, client = pool) {
+  return placementRows(filters, true, client);
 }
 
 async function updatePlacementContact(enrollmentId, data, client = pool) {
@@ -444,6 +426,6 @@ async function revertPlacementContact(enrollmentId, client = pool) {
   return rows[0];
 }
 
-export { candidateFilterReport, feeDueReport, enrollmentFigures, enquiryFigures, placementNotContacted, placementContacted, updatePlacementContact, revertPlacementContact, addBulkComment, updateCandidateRemark, getCvsByStudentIds, getCvKeysByStudentIds, getStudentEmails };
+export { candidateFilterReport, setRecruiterVisibility, feeDueReport, enrollmentFigures, enquiryFigures, placementNotContacted, placementContacted, updatePlacementContact, revertPlacementContact, addBulkComment, updateCandidateRemark, getCvsByStudentIds, getCvKeysByStudentIds, getStudentEmails };
 
-export default { candidateFilterReport, feeDueReport, enrollmentFigures, enquiryFigures, placementNotContacted, placementContacted, updatePlacementContact, revertPlacementContact, addBulkComment, updateCandidateRemark, getCvsByStudentIds, getCvKeysByStudentIds, getStudentEmails };
+export default { candidateFilterReport, setRecruiterVisibility, feeDueReport, enrollmentFigures, enquiryFigures, placementNotContacted, placementContacted, updatePlacementContact, revertPlacementContact, addBulkComment, updateCandidateRemark, getCvsByStudentIds, getCvKeysByStudentIds, getStudentEmails };

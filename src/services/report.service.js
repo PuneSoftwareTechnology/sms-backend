@@ -14,6 +14,11 @@ async function candidateFilter(filters) {
   return { ...paginated, items: resolvedItems, courses, cities };
 }
 
+async function setRecruiterVisibility(studentIds, reason, changedBy) {
+  const updated = await reportRepository.setRecruiterVisibility(studentIds, reason, changedBy);
+  return { updated };
+}
+
 async function addBulkComment(studentIds, comment, addedBy) {
   await reportRepository.addBulkComment(studentIds, comment, addedBy);
 }
@@ -95,6 +100,6 @@ async function revertPlacementContact(enrollmentId) {
   return reportRepository.revertPlacementContact(enrollmentId);
 }
 
-export { candidateFilter, feeDue, enrollmentFigures, enquiryFigures, placementReport, updatePlacementContact, revertPlacementContact, addBulkComment, updateCandidateRemark, getCvsForDownload, getCvKeysForDownload, getStudentEmails };
+export { candidateFilter, setRecruiterVisibility, feeDue, enrollmentFigures, enquiryFigures, placementReport, updatePlacementContact, revertPlacementContact, addBulkComment, updateCandidateRemark, getCvsForDownload, getCvKeysForDownload, getStudentEmails };
 
-export default { candidateFilter, feeDue, enrollmentFigures, enquiryFigures, placementReport, updatePlacementContact, revertPlacementContact, addBulkComment, updateCandidateRemark, getCvsForDownload, getCvKeysForDownload, getStudentEmails };
+export default { candidateFilter, setRecruiterVisibility, feeDue, enrollmentFigures, enquiryFigures, placementReport, updatePlacementContact, revertPlacementContact, addBulkComment, updateCandidateRemark, getCvsForDownload, getCvKeysForDownload, getStudentEmails };

@@ -176,7 +176,11 @@ async function uploadCv(studentId, file) {
   return cv;
 }
 
-async function getMyFullProfile(studentId) {
+/**
+ * `includeUnratedCourses`: list every enrolled course under evaluations, not
+ * only rated ones — for the admin Evaluation dialog, so any course can be rated.
+ */
+async function getMyFullProfile(studentId, { includeUnratedCourses = false } = {}) {
   const profile = await studentRepository.findFullProfile(studentId);
   if (!profile) {
     throw new ApiError(404, "Profile not found");
@@ -193,7 +197,9 @@ async function getMyFullProfile(studentId) {
       ? paymentRepository.findByEnrollmentId(enrollment.id)
       : Promise.resolve([]),
     studentRepository.findCvByStudentId(studentId),
-    studentRepository.findEvaluationsByStudentId(studentId),
+    studentRepository.findEvaluationsByStudentId(studentId, {
+      includeUnrated: includeUnratedCourses,
+    }),
     studentRepository.findProjectSubmissionsByStudentId(studentId),
     studentRepository.findTestScoresByStudentId(studentId),
   ]);
@@ -346,18 +352,36 @@ async function updateCommunicationScore(evaluationId, communicationScore) {
   return updateEvaluation(evaluationId, { communicationScore });
 }
 
-async function updateEvaluation(evaluationId, data) {
+function assertValidScores(data) {
   if (data.communicationScore !== undefined) {
     if (data.communicationScore < 0 || data.communicationScore > 10) {
       throw new ApiError(400, "Communication score must be between 0 and 10");
     }
   }
+  if (data.technicalScore !== undefined) {
+    if (typeof data.technicalScore !== "number" || data.technicalScore < 0 || data.technicalScore > 10) {
+      throw new ApiError(400, "Technical score must be between 0 and 10");
+    }
+  }
+}
 
+async function updateEvaluation(evaluationId, data) {
+  assertValidScores(data);
   const updated = await studentRepository.updateEvaluation(evaluationId, data);
   if (!updated) {
     throw new ApiError(404, "Evaluation not found");
   }
   return updated;
+}
+
+/** Same as updateEvaluation, but creates the course's evaluation if missing. */
+async function updateEvaluationByEnrollment(enrollmentId, data) {
+  assertValidScores(data);
+  const saved = await studentRepository.upsertEvaluationByEnrollment(enrollmentId, data);
+  if (!saved) {
+    throw new ApiError(404, "Enrollment not found");
+  }
+  return saved;
 }
 
 async function getUploadUrl(studentId, { type, filename, contentType }) {
@@ -435,6 +459,7 @@ export {
   uploadCertificate,
   updateCommunicationScore,
   updateEvaluation,
+  updateEvaluationByEnrollment,
   getUploadUrl,
   confirmUpload,
 };
@@ -453,6 +478,7 @@ export default {
   uploadCertificate,
   updateCommunicationScore,
   updateEvaluation,
+  updateEvaluationByEnrollment,
   getUploadUrl,
   confirmUpload,
 };

@@ -148,63 +148,109 @@ async function updateCommunicationScore(evaluationId, communicationScore, client
   return updateEvaluation(evaluationId, { communicationScore }, client);
 }
 
+// Editable evaluation fields: API name → column
+const EVALUATION_COLUMNS = {
+  communicationScore: 'communication_score',
+  technicalScore: 'technical_score',
+  scopeForImprovement: 'scope_for_improvement',
+  trainerRemark: 'trainer_remark',
+};
+
+const EVALUATION_RETURNING = `
+  id,
+  enrollment_id    AS "enrollmentId",
+  student_id       AS "studentId",
+  technical_score   AS "technicalScore",
+  communication_score AS "communicationScore",
+  scope_for_improvement AS "scopeForImprovement",
+  trainer_remark    AS "trainerRemark",
+  updated_at        AS "updatedAt"`;
+
+/** [column, value] pairs for the fields present in `data`. */
+function evaluationChanges(data) {
+  return Object.entries(EVALUATION_COLUMNS)
+    .filter(([key]) => data[key] !== undefined)
+    .map(([key, column]) => [column, data[key]]);
+}
+
 async function updateEvaluation(evaluationId, data, client = pool) {
-  const fields = [];
-  const values = [];
-  let idx = 1;
+  const changes = evaluationChanges(data);
+  if (changes.length === 0) return null;
 
-  if (data.communicationScore !== undefined) {
-    fields.push(`communication_score = $${idx++}`);
-    values.push(data.communicationScore);
-  }
-  if (data.scopeForImprovement !== undefined) {
-    fields.push(`scope_for_improvement = $${idx++}`);
-    values.push(data.scopeForImprovement);
-  }
-  if (data.trainerRemark !== undefined) {
-    fields.push(`trainer_remark = $${idx++}`);
-    values.push(data.trainerRemark);
-  }
-
-  if (fields.length === 0) return null;
-
-  fields.push('updated_at = NOW()');
-  values.push(evaluationId);
-
+  const sets = changes.map(([column], i) => `${column} = $${i + 1}`);
   const { rows } = await client.query(
     `UPDATE evaluations
-     SET ${fields.join(', ')}
-     WHERE id = $${idx}
-     RETURNING
-       id,
-       enrollment_id    AS "enrollmentId",
-       student_id       AS "studentId",
-       technical_score   AS "technicalScore",
-       communication_score AS "communicationScore",
-       scope_for_improvement AS "scopeForImprovement",
-       trainer_remark    AS "trainerRemark",
-       updated_at        AS "updatedAt"`,
-    values,
+     SET ${sets.join(', ')}, updated_at = NOW()
+     WHERE id = $${changes.length + 1}
+     RETURNING ${EVALUATION_RETURNING}`,
+    [...changes.map(([, value]) => value), evaluationId],
   );
   return rows[0] || null;
 }
 
-async function findEvaluationsByStudentId(studentId, client = pool) {
+/**
+ * Updates the evaluation for an enrollment, creating it first if the student
+ * has none yet — evaluations are otherwise only created when a test is taken,
+ * so most students had nothing for an admin to rate.
+ * Returns null if the enrollment doesn't exist.
+ */
+async function upsertEvaluationByEnrollment(enrollmentId, data, client = pool) {
+  const changes = evaluationChanges(data);
+  if (changes.length === 0) return null;
+  const values = [...changes.map(([, value]) => value), enrollmentId];
+  const enrollmentParam = `$${changes.length + 1}`;
+
+  const sets = changes.map(([column], i) => `${column} = $${i + 1}`);
+  const updated = await client.query(
+    `UPDATE evaluations
+     SET ${sets.join(', ')}, updated_at = NOW()
+     WHERE id = (
+       SELECT id FROM evaluations WHERE enrollment_id = ${enrollmentParam}
+       ORDER BY created_at LIMIT 1
+     )
+     RETURNING ${EVALUATION_RETURNING}`,
+    values,
+  );
+  if (updated.rows[0]) return updated.rows[0];
+
+  const columns = changes.map(([column]) => column);
+  const params = changes.map((_, i) => `$${i + 1}`);
+  const inserted = await client.query(
+    `INSERT INTO evaluations (enrollment_id, student_id, ${columns.join(', ')})
+     SELECT e.id, e.student_id, ${params.join(', ')}
+     FROM enrollments e
+     WHERE e.id = ${enrollmentParam} AND e.deleted = FALSE
+     RETURNING ${EVALUATION_RETURNING}`,
+    values,
+  );
+  return inserted.rows[0] || null;
+}
+
+/**
+ * A student's course evaluations. With `includeUnrated`, every course they're
+ * enrolled in is listed — those without an evaluation yet have id = null and
+ * zero scores — so admins can rate any course (see upsertEvaluationByEnrollment).
+ */
+async function findEvaluationsByStudentId(studentId, { includeUnrated = false } = {}, client = pool) {
+  const from = includeUnrated
+    ? 'FROM enrollments e LEFT JOIN evaluations ev ON ev.enrollment_id = e.id'
+    : 'FROM evaluations ev JOIN enrollments e ON ev.enrollment_id = e.id';
   const { rows } = await client.query(
     `SELECT
        ev.id,
-       ev.enrollment_id    AS "enrollmentId",
+       e.id                AS "enrollmentId",
        COALESCE(ts.marks_scored, 0)::int AS "technicalMarksScored",
        COALESCE(ts.total_marks, 0)::int  AS "technicalTotalMarks",
-       ev.communication_score AS "communicationScore",
+       -- Admin-entered technical score out of 10 (0 = not rated yet)
+       COALESCE(ev.technical_score, 0)     AS "technicalScore",
+       COALESCE(ev.communication_score, 0) AS "communicationScore",
        ev.scope_for_improvement AS "scopeForImprovement",
        ev.trainer_remark    AS "trainerRemark",
-       ev.created_at        AS "createdAt",
+       COALESCE(ev.created_at, e.created_at) AS "createdAt",
        ev.updated_at        AS "updatedAt",
        e.course             AS "courseName",
        e.batch
-     FROM evaluations ev
-     JOIN enrollments e ON ev.enrollment_id = e.id
+     ${from}
      LEFT JOIN (
        SELECT a.user_id, t.course,
               SUM(a.score)::int       AS marks_scored,
@@ -213,9 +259,9 @@ async function findEvaluationsByStudentId(studentId, client = pool) {
        JOIN tests t ON a.test_id = t.id
        WHERE a.status IN ('submitted', 'expired') AND a.reset_at IS NULL
        GROUP BY a.user_id, t.course
-     ) ts ON ts.user_id = ev.student_id AND ts.course = e.course
-     WHERE ev.student_id = $1 AND e.deleted = FALSE
-     ORDER BY ev.created_at DESC`,
+     ) ts ON ts.user_id = e.student_id AND ts.course = e.course
+     WHERE e.student_id = $1 AND e.deleted = FALSE
+     ORDER BY COALESCE(ev.created_at, e.created_at) DESC`,
     [studentId],
   );
   return rows;
@@ -261,6 +307,7 @@ export {
   findTestScoresByStudentId,
   updateCommunicationScore,
   updateEvaluation,
+  upsertEvaluationByEnrollment,
 };
 
 export default {
@@ -278,4 +325,5 @@ export default {
   findTestScoresByStudentId,
   updateCommunicationScore,
   updateEvaluation,
+  upsertEvaluationByEnrollment,
 };
