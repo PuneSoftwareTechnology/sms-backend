@@ -65,8 +65,9 @@ CREATE TABLE IF NOT EXISTS student_profiles (
   non_it_exp_years INT DEFAULT 0,
   non_it_exp_months INT DEFAULT 0,
   certifications JSONB DEFAULT '[]',
-  -- NULL = shown to recruiters; otherwise why an admin took them off the
-  -- recruiter portal (PLACED | NOT_LOOKING | NOT_RESPONDING | OTHER)
+  -- NULL = shown to recruiters; otherwise why they're off the recruiter portal
+  -- (NOT_READY | PLACED | NOT_LOOKING | NOT_RESPONDING | OTHER). New students
+  -- are created as NOT_READY (see student.repository createEmptyProfile).
   recruiter_hidden_reason VARCHAR(30),
   recruiter_hidden_at TIMESTAMP,
   recruiter_hidden_by UUID REFERENCES users(id) ON DELETE SET NULL,

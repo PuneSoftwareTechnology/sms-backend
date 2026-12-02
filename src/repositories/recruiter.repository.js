@@ -25,6 +25,15 @@ async function findHiddenStudentIds(studentIds, client = pool) {
   return rows.map((r) => r.user_id);
 }
 
+// Highest qualification: post-graduation if filled in (e.g. MBA), otherwise
+// graduation (e.g. B.Tech). Placeholders like "n/a" count as empty.
+const HIGHEST_EDUCATION = `COALESCE(
+  CASE WHEN LOWER(TRIM(sp.post_graduation)) IN ('', 'na', 'n/a', 'none', 'nil', '-')
+       THEN NULL ELSE TRIM(sp.post_graduation) END,
+  CASE WHEN LOWER(TRIM(sp.graduation)) IN ('', 'na', 'n/a', 'none', 'nil', '-')
+       THEN NULL ELSE TRIM(sp.graduation) END
+)`;
+
 async function findCandidates(filters = {}, recruiterId, client = pool) {
   // $1 is the recruiter (for the shortlist join); filter params follow
   const values = [recruiterId];
@@ -77,6 +86,7 @@ async function findCandidates(filters = {}, recruiterId, client = pool) {
       SELECT
         u.id,
         u.name,
+        ${HIGHEST_EDUCATION}          AS "education",
         sp.city,
         sp.area,
         e.course,
@@ -109,7 +119,9 @@ async function findCandidates(filters = {}, recruiterId, client = pool) {
       LEFT JOIN recruiter_shortlists rs
         ON rs.student_id = u.id AND rs.recruiter_id = $1 AND rs.course = e.course
       WHERE ${conditions.join(" AND ")}
-      ORDER BY u.created_at DESC
+      -- Completed profiles first (HR wants placement-ready candidates on top),
+      -- newest first within each group
+      ORDER BY (e.completion_status = 'COMPLETED') DESC, u.created_at DESC
     `,
     values,
   );

@@ -1,7 +1,14 @@
 import pool from '../config/db.js';
 
+// New students start excluded from the recruiter (HR) portal; admins include
+// them from the Placement Report once they're ready.
 async function createEmptyProfile(userId, client = pool) {
-  const { rows } = await client.query('INSERT INTO student_profiles (user_id) VALUES ($1) RETURNING *', [userId]);
+  const { rows } = await client.query(
+    `INSERT INTO student_profiles (user_id, recruiter_hidden_reason, recruiter_hidden_at)
+     VALUES ($1, 'NOT_READY', NOW())
+     RETURNING *`,
+    [userId],
+  );
   return rows[0];
 }
 

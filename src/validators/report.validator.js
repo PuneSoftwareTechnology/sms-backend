@@ -41,7 +41,7 @@ const feeDueSchema = z.object({
 const recruiterVisibilitySchema = z.object({
   body: z.object({
     studentIds: z.array(z.string().uuid()).min(1).max(500),
-    reason: z.enum(['PLACED', 'NOT_LOOKING', 'NOT_RESPONDING', 'OTHER']).nullable(),
+    reason: z.enum(['NOT_READY', 'PLACED', 'NOT_LOOKING', 'NOT_RESPONDING', 'OTHER']).nullable(),
   }),
   params: z.object({}).optional(),
   query: z.object({}).optional(),
