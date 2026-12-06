@@ -51,6 +51,7 @@ const candidateFilterQuerySchema = z.object({
     minCommunicationScore: z.string().optional(),
     maxCtc: z.string().optional(),
     maxNoticeDays: z.string().optional(),
+    cvStatus: z.enum(['PRESENT', 'MISSING']).optional(),
     shortlistedOnly: z.enum(['true', 'false']).optional(),
     page: z.string().optional(),
     limit: z.string().optional(),

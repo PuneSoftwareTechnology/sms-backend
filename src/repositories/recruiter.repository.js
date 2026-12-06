@@ -3,6 +3,7 @@ import { parsePagination, paginatedResult } from '../validators/common.validator
 import {
   REPORTABLE_ENROLLMENT,
   courseStatusCondition,
+  cvStatusCondition,
   TECHNICAL_SCORE_PCT,
   allRowsResult,
 } from './reportScope.js';
@@ -60,6 +61,8 @@ async function findCandidates(filters = {}, recruiterId, client = pool) {
   }
   const courseStatus = courseStatusCondition(filters.courseStatus);
   if (courseStatus) conditions.push(courseStatus);
+  const cvStatus = cvStatusCondition(filters.cvStatus);
+  if (cvStatus) conditions.push(cvStatus);
   if (filters.minExperience !== undefined) {
     values.push(filters.minExperience);
     conditions.push(`COALESCE(sp.it_exp_years, 0) >= $${values.length}`);

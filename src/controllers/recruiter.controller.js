@@ -12,6 +12,7 @@ async function filterCandidates(req, res) {
     area: req.query.area,
     course: req.query.course,
     courseStatus: req.query.courseStatus,
+    cvStatus: req.query.cvStatus,
     minExperience: req.query.minExperience
       ? Number(req.query.minExperience)
       : undefined,
