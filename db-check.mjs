@@ -1,9 +1,11 @@
+import "dotenv/config";
 import pg from "pg";
 const { Client } = pg;
 
+// Connection string comes from .env (DATABASE_URL); never write it here
 const client = new Client({
-  connectionString:
-    "postgresql://neondb_owner:npg_ngJc93jQawmC@ep-super-snow-a1edrfb3-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require",
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false },
 });
 
 try {

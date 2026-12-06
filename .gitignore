@@ -23,3 +23,5 @@ Thumbs.db
 .idea/
 
 test.js
+# Serverless deploy output: rewritten on every deploy with real env values (DB password, JWT secret)
+.serverless/
