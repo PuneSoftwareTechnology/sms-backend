@@ -28,9 +28,23 @@ async function withoutHiddenStudents(studentIds) {
   return studentIds.filter((id) => !hidden.has(id));
 }
 
+// The only profile fields a recruiter sees. The student's full profile also
+// holds fee payments, the institute's bank / QR details and the CV link (which
+// must go through downloadCv), so it is never passed on as is.
+const RECRUITER_PROFILE_FIELDS = [
+  "id", "userId", "name", "email", "phone", "city", "area", "profilePhoto",
+  "graduation", "graduationYear", "postGraduation", "pgYear", "certifications",
+  "employmentStatus", "lastWorkedYear", "itExperienceYears", "itExperienceMonths",
+  "nonItExperienceYears", "nonItExperienceMonths", "currentCtc", "noticePeriodDays",
+  "course", "batch",
+];
+
 async function getCandidateProfile(studentId) {
   await assertVisibleToRecruiters(studentId);
-  return studentService.getMyFullProfile(studentId);
+  const profile = await studentService.getMyFullProfile(studentId);
+  return Object.fromEntries(
+    RECRUITER_PROFILE_FIELDS.filter((key) => key in profile).map((key) => [key, profile[key]]),
+  );
 }
 
 async function filterCandidates(filters, recruiterId) {
