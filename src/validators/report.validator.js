@@ -13,6 +13,7 @@ const candidateFilterReportSchema = z.object({
     minCommunicationRating: z.string().optional(),
     courseStatus: z.enum(['IN_PROGRESS', 'COMPLETED']).optional(),
     hrPortal: z.enum(['INCLUDED', 'EXCLUDED']).optional(),
+    cvStatus: z.enum(['PRESENT', 'MISSING']).optional(),
     page: z.string().optional(),
     limit: z.string().optional(),
   }),
@@ -28,6 +29,7 @@ const placementReportSchema = z.object({
     status: z.string().optional(),
     courseStatus: z.enum(['IN_PROGRESS', 'COMPLETED']).optional(),
     hrPortal: z.enum(['INCLUDED', 'EXCLUDED']).optional(),
+    cvStatus: z.enum(['PRESENT', 'MISSING']).optional(),
   }),
 });
 

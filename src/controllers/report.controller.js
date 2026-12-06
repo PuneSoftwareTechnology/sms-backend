@@ -15,6 +15,7 @@ async function candidateFilter(req, res) {
     minCommunicationRating: req.query.minCommunicationRating,
     courseStatus: req.query.courseStatus,
     hrPortal: req.query.hrPortal,
+    cvStatus: req.query.cvStatus,
   });
   return ok(res, rows, 'Candidate filter report fetched');
 }
@@ -164,6 +165,7 @@ async function placementReport(req, res) {
     status: req.query.status,
     courseStatus: req.query.courseStatus,
     hrPortal: req.query.hrPortal,
+    cvStatus: req.query.cvStatus,
   });
   return ok(res, result, 'Placement report fetched');
 }

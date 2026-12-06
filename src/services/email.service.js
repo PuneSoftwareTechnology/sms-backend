@@ -19,7 +19,7 @@ async function sendCvDownloadNotification({ recruiterId, studentId }) {
   if (!student?.email) return;
 
   const { subject, html } = templates.cvDownloadNotificationTemplate({
-    recruiterName: recruiter?.company_name || recruiter?.name || 'A recruiter',
+    recruiterName: recruiter?.companyName || recruiter?.name || 'A recruiter',
     studentName: student.name,
   });
   await sesService.sendEmail({ to: student.email, subject, html });
@@ -33,7 +33,9 @@ async function sendShortlistNotification({ recruiterId, studentId, course }) {
   if (!student?.email) return;
 
   const { subject, html } = templates.shortlistNotificationTemplate({
-    recruiterCompany: recruiter?.company_name || recruiter?.name || 'A company',
+    // findById aliases the column as companyName. Never fall back to the
+    // recruiter's own name: the student would read it as the company.
+    recruiterCompany: recruiter?.companyName || 'A hiring company',
     studentName: student.name,
     course,
   });

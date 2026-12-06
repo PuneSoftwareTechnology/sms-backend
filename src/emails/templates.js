@@ -140,9 +140,10 @@ function shortlistNotificationTemplate({ recruiterCompany, studentName, course }
       <p>You have been shortlisted by a recruiter. Keep up the great work!</p>
       <div class="info-box">
         <p><strong>Company:</strong> ${recruiterCompany}</p>
-        <p><strong>Course:</strong> ${course}</p>
+        <p><strong>Skill:</strong> ${course}</p>
       </div>
       <p>The recruiter may reach out to you soon. Make sure your contact details are current.</p>
+      <p>Thank you!</p>
     `),
   };
 }

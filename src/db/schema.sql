@@ -12,7 +12,7 @@ END $$;
 ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'INTERN';
 
 DO $$ BEGIN
-  CREATE TYPE employment_status_enum AS ENUM ('EMPLOYED', 'UNEMPLOYED', 'FREELANCER');
+  CREATE TYPE employment_status_enum AS ENUM ('WORKING', 'NON_WORKING', 'FRESHER');
 EXCEPTION
   WHEN duplicate_object THEN null;
 END $$;
@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS student_profiles (
   non_it_exp_years INT DEFAULT 0,
   non_it_exp_months INT DEFAULT 0,
   certifications JSONB DEFAULT '[]',
+  -- Working students only (NULL otherwise): CTC in lakhs per annum, and notice
+  -- period in days (0 = immediate, 15, 30, 60, 90)
+  current_ctc NUMERIC(5,2),
+  notice_period_days SMALLINT,
   -- NULL = shown to recruiters; otherwise why they're off the recruiter portal
   -- (NOT_READY | PLACED | NOT_LOOKING | NOT_RESPONDING | OTHER). New students
   -- are created as NOT_READY (see student.repository createEmptyProfile).

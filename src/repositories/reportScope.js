@@ -24,6 +24,17 @@ function courseStatusCondition(courseStatus) {
 }
 
 /**
+ * CV Status filter: PRESENT = the student has uploaded a CV, MISSING = not yet.
+ * Expects the student's users row aliased `u`. Returns a SQL condition, or null.
+ */
+function cvStatusCondition(cvStatus) {
+  const hasCv = 'EXISTS (SELECT 1 FROM cvs WHERE cvs.student_id = u.id)';
+  if (cvStatus === 'PRESENT') return hasCv;
+  if (cvStatus === 'MISSING') return `NOT ${hasCv}`;
+  return null;
+}
+
+/**
  * Technical score as a percentage. An admin-entered score (evaluations
  * .technical_score, out of 10) wins; otherwise it's the student's test marks.
  * Expects `ev` (evaluations) and `ts` (marks_scored / total_marks) aliases.
@@ -41,4 +52,10 @@ function allRowsResult(rows) {
   return { items: rows, total: rows.length, page: 1, totalPages: 1 };
 }
 
-export { REPORTABLE_ENROLLMENT, courseStatusCondition, TECHNICAL_SCORE_PCT, allRowsResult };
+export {
+  REPORTABLE_ENROLLMENT,
+  courseStatusCondition,
+  cvStatusCondition,
+  TECHNICAL_SCORE_PCT,
+  allRowsResult,
+};

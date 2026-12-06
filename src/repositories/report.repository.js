@@ -4,6 +4,7 @@ import { UNASSIGNED } from './enquiry.repository.js';
 import {
   REPORTABLE_ENROLLMENT,
   courseStatusCondition,
+  cvStatusCondition,
   TECHNICAL_SCORE_PCT,
   allRowsResult,
 } from './reportScope.js';
@@ -58,6 +59,8 @@ async function candidateFilterReport(filters = {}, client = pool) {
   }
   const hrPortal = hrPortalCondition(filters.hrPortal);
   if (hrPortal) conditions.push(hrPortal);
+  const cvStatus = cvStatusCondition(filters.cvStatus);
+  if (cvStatus) conditions.push(cvStatus);
 
   // No LIMIT: the page lists every candidate and paginates in the browser.
   const { rows } = await client.query(
@@ -69,6 +72,8 @@ async function candidateFilterReport(filters = {}, client = pool) {
         e.course,
         e.id                                         AS "enrollmentId",
         e.completion_status                          AS "completionStatus",
+        -- Only a completed course has a meaningful end date
+        CASE WHEN e.completion_status = 'COMPLETED' THEN e.end_date END AS "courseEndDate",
         sp.city,
         sp.area,
         COALESCE(sp.it_exp_years, 0)::int           AS "itExperienceYears",
@@ -352,6 +357,8 @@ async function placementRows(filters, contacted, client) {
   if (courseStatus) conditions.push(courseStatus);
   const hrPortal = hrPortalCondition(filters.hrPortal);
   if (hrPortal) conditions.push(hrPortal);
+  const cvStatus = cvStatusCondition(filters.cvStatus);
+  if (cvStatus) conditions.push(cvStatus);
 
   // No LIMIT: the page lists every student and paginates in the browser.
   const { rows } = await client.query(
@@ -368,6 +375,7 @@ async function placementRows(filters, contacted, client) {
         e.placement_status  AS "placementStatus",
         e.company_name      AS "companyName",
         e.contacted_date    AS "contactedDate",
+        EXISTS (SELECT 1 FROM cvs WHERE cvs.student_id = u.id) AS "hasCv",
         u.is_approved       AS "isApproved",
         sp.recruiter_hidden_reason AS "recruiterHiddenReason",
         sp.recruiter_hidden_at     AS "recruiterHiddenAt"

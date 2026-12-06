@@ -24,6 +24,11 @@ async function filterCandidates(req, res) {
     minCommunicationScore: req.query.minCommunicationScore
       ? Number(req.query.minCommunicationScore)
       : undefined,
+    // "0" is a real value here (Immediate), so test for presence, not truthiness
+    maxCtc: req.query.maxCtc ? Number(req.query.maxCtc) : undefined,
+    maxNoticeDays: req.query.maxNoticeDays !== undefined && req.query.maxNoticeDays !== ''
+      ? Number(req.query.maxNoticeDays)
+      : undefined,
     shortlistedOnly: req.query.shortlistedOnly === 'true',
     page: req.query.page,
     limit: req.query.limit,

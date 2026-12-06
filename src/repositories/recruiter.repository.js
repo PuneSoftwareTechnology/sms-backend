@@ -76,6 +76,16 @@ async function findCandidates(filters = {}, recruiterId, client = pool) {
     values.push(filters.minCommunicationScore);
     conditions.push(`COALESCE(ev.communication_score, 0) >= $${values.length}`);
   }
+  // Not-working students have no CTC / notice period: they count as 0
+  // (no current salary, can join immediately), so they stay in the results.
+  if (filters.maxCtc !== undefined) {
+    values.push(filters.maxCtc);
+    conditions.push(`COALESCE(sp.current_ctc, 0) <= $${values.length}`);
+  }
+  if (filters.maxNoticeDays !== undefined) {
+    values.push(filters.maxNoticeDays);
+    conditions.push(`COALESCE(sp.notice_period_days, 0) <= $${values.length}`);
+  }
   if (filters.shortlistedOnly) {
     conditions.push('rs.id IS NOT NULL');
   }
@@ -93,6 +103,8 @@ async function findCandidates(filters = {}, recruiterId, client = pool) {
         e.completion_status           AS "completionStatus",
         COALESCE(sp.it_exp_years, 0)  AS "itExperienceYears",
         COALESCE(sp.it_exp_months, 0) AS "itExperienceMonths",
+        sp.current_ctc::float         AS "currentCtc",
+        sp.notice_period_days         AS "noticePeriodDays",
         COALESCE(ts.marks_scored, 0)::int  AS "technicalMarksScored",
         COALESCE(ts.total_marks, 0)::int   AS "technicalTotalMarks",
         COALESCE(ev.technical_score, 0)::numeric     AS "technicalScore",

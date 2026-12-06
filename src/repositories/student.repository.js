@@ -28,6 +28,16 @@ async function updateProfile(userId, profile, client = pool) {
         non_it_exp_years = COALESCE($11, non_it_exp_years),
         non_it_exp_months = COALESCE($12, non_it_exp_months),
         certifications = COALESCE($13, certifications),
+        -- CTC and notice period only apply while working: switching to
+        -- Fresher / Not Working clears them
+        current_ctc = CASE
+          WHEN $7::employment_status_enum IS NOT NULL AND $7::employment_status_enum <> 'WORKING' THEN NULL
+          ELSE COALESCE($15, current_ctc)
+        END,
+        notice_period_days = CASE
+          WHEN $7::employment_status_enum IS NOT NULL AND $7::employment_status_enum <> 'WORKING' THEN NULL
+          ELSE COALESCE($16, notice_period_days)
+        END,
         updated_at = NOW()
     WHERE user_id = $14
     RETURNING *
@@ -48,6 +58,8 @@ async function updateProfile(userId, profile, client = pool) {
     profile.nonItExperienceMonths ?? profile.nonItExpMonths ?? null,
     profile.certifications ? JSON.stringify(profile.certifications) : null,
     userId,
+    profile.currentCtc ?? null,
+    profile.noticePeriodDays ?? null,
   ];
 
   const { rows } = await client.query(query, values);
@@ -91,6 +103,8 @@ async function findFullProfile(userId, client = pool) {
       sp.it_exp_months     AS "itExperienceMonths",
       sp.non_it_exp_years  AS "nonItExperienceYears",
       sp.non_it_exp_months AS "nonItExperienceMonths",
+      sp.current_ctc::float AS "currentCtc",
+      sp.notice_period_days AS "noticePeriodDays",
       sp.certifications,
       e.enrollment_status  AS "enrollmentStatus",
       e.course,

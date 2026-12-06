@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** Notice period choices, in days (0 = immediate). Mirrors the FE dropdown. */
+export const NOTICE_PERIOD_DAYS = [0, 15, 30, 60, 90];
+
 const signupSchema = z.object({
   body: z.object({
     email: z.string().email(),
@@ -25,6 +28,11 @@ const updateProfileSchema = z.object({
     itExperienceMonths: z.coerce.number().min(0).max(11).optional(),
     nonItExperienceYears: z.coerce.number().min(0).optional(),
     nonItExperienceMonths: z.coerce.number().min(0).max(11).optional(),
+    // Working students only: CTC in lakhs per annum, notice period in days
+    currentCtc: z.coerce.number().min(0).max(999).optional().nullable(),
+    noticePeriodDays: z.coerce.number().int()
+      .refine((v) => NOTICE_PERIOD_DAYS.includes(v), { message: 'Invalid notice period' })
+      .optional().nullable(),
     certifications: z.array(z.object({
       name: z.string().min(1),
       // S3 key only — never a URL. S3 enforces 1024 chars; we cap below that and
