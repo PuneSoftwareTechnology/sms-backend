@@ -144,12 +144,22 @@ async function findCandidates(filters = {}, recruiterId, client = pool) {
   return allRowsResult(rows);
 }
 
+// Counts distinct students, so opening the same CV again doesn't use up
+// another download. Every download is still logged.
 async function countRecruiterDownloads(recruiterId, client = pool) {
   const { rows } = await client.query(
-    "SELECT COUNT(*)::int AS total FROM recruiter_download_logs WHERE recruiter_id = $1",
+    "SELECT COUNT(DISTINCT student_id)::int AS total FROM recruiter_download_logs WHERE recruiter_id = $1",
     [recruiterId],
   );
   return Number(rows[0].total || 0);
+}
+
+async function hasDownloaded(recruiterId, studentId, client = pool) {
+  const { rows } = await client.query(
+    "SELECT 1 FROM recruiter_download_logs WHERE recruiter_id = $1 AND student_id = $2 LIMIT 1",
+    [recruiterId, studentId],
+  );
+  return rows.length > 0;
 }
 
 async function insertDownloadLog(recruiterId, studentId, client = pool) {
@@ -180,10 +190,18 @@ async function insertShortlist(payload, client = pool) {
   return rows[0];
 }
 
-async function removeShortlist(recruiterId, studentId, client = pool) {
+// A student can be shortlisted once per course. With a course, only that
+// course's entry goes; without one (older clients), all of the student's do.
+async function removeShortlist(recruiterId, studentId, course, client = pool) {
+  const values = [recruiterId, studentId];
+  let courseCondition = "";
+  if (course) {
+    values.push(course);
+    courseCondition = " AND course = $3";
+  }
   const { rows } = await client.query(
-    "DELETE FROM recruiter_shortlists WHERE recruiter_id = $1 AND student_id = $2 RETURNING id",
-    [recruiterId, studentId],
+    `DELETE FROM recruiter_shortlists WHERE recruiter_id = $1 AND student_id = $2${courseCondition} RETURNING id`,
+    values,
   );
   return rows[0] || null;
 }
@@ -192,6 +210,17 @@ async function bulkRemoveShortlist(recruiterId, studentIds, client = pool) {
   const { rowCount } = await client.query(
     "DELETE FROM recruiter_shortlists WHERE recruiter_id = $1 AND student_id = ANY($2::uuid[])",
     [recruiterId, studentIds],
+  );
+  return rowCount;
+}
+
+/** Removes exact (student, course) shortlist entries. */
+async function bulkRemoveShortlistItems(recruiterId, items, client = pool) {
+  const { rowCount } = await client.query(
+    `DELETE FROM recruiter_shortlists rs
+     USING unnest($2::uuid[], $3::text[]) AS i(student_id, course)
+     WHERE rs.recruiter_id = $1 AND rs.student_id = i.student_id AND rs.course = i.course`,
+    [recruiterId, items.map((i) => i.studentId), items.map((i) => i.course)],
   );
   return rowCount;
 }
@@ -501,11 +530,13 @@ export {
   findCandidates,
   findHiddenStudentIds,
   countRecruiterDownloads,
+  hasDownloaded,
   insertDownloadLog,
   shortlistExists,
   insertShortlist,
   removeShortlist,
   bulkRemoveShortlist,
+  bulkRemoveShortlistItems,
   bulkInsertShortlists,
   getRecruiterShortlist,
   getAdminRecruiterShortlist,
@@ -523,11 +554,13 @@ export default {
   findCandidates,
   findHiddenStudentIds,
   countRecruiterDownloads,
+  hasDownloaded,
   insertDownloadLog,
   shortlistExists,
   insertShortlist,
   removeShortlist,
   bulkRemoveShortlist,
+  bulkRemoveShortlistItems,
   bulkInsertShortlists,
   getRecruiterShortlist,
   getAdminRecruiterShortlist,

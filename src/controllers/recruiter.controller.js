@@ -69,6 +69,7 @@ async function removeShortlist(req, res) {
   const result = await recruiterService.removeShortlist(
     req.user.id,
     req.validated.params.studentId,
+    req.validated.query?.course,
   );
   return ok(res, result, "Shortlist removed");
 }
@@ -89,7 +90,7 @@ async function bulkShortlist(req, res) {
 }
 
 async function bulkRemoveShortlist(req, res) {
-  const result = await recruiterService.bulkRemoveShortlist(req.user.id, req.validated.body.studentIds);
+  const result = await recruiterService.bulkRemoveShortlist(req.user.id, req.validated.body);
   return ok(res, result, `${result.removed} candidates removed from shortlist`);
 }
 

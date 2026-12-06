@@ -43,14 +43,20 @@ async function filterCandidates(filters, recruiterId) {
     recruiterRepository.getDistinctExperienceYears(),
   ]);
 
-  const resolvedItems = await s3Service.resolvePresignedUrlsInArray(paginated.items, ['cvUrl', 'projectUrl']);
+  // Never send the CV link in the list: it would let a recruiter open every
+  // CV without going through downloadCv (no limit, no log, no student email).
+  const items = paginated.items.map(({ cvUrl, ...item }) => ({ ...item, hasCv: Boolean(cvUrl) }));
+  const resolvedItems = await s3Service.resolvePresignedUrlsInArray(items, ['projectUrl']);
   return { ...paginated, items: resolvedItems, courses, cities, areas, experienceYears };
 }
 
 async function downloadCv(recruiterId, studentId) {
-  const totalDownloads =
-    await recruiterRepository.countRecruiterDownloads(recruiterId);
-  if (totalDownloads >= MAX_DOWNLOADS) {
+  const [totalDownloads, alreadyDownloaded] = await Promise.all([
+    recruiterRepository.countRecruiterDownloads(recruiterId),
+    recruiterRepository.hasDownloaded(recruiterId, studentId),
+  ]);
+  // A CV this recruiter already opened can always be opened again, for free
+  if (!alreadyDownloaded && totalDownloads >= MAX_DOWNLOADS) {
     throw new ApiError(403, "Download limit reached");
   }
 
@@ -65,13 +71,17 @@ async function downloadCv(recruiterId, studentId) {
 
   const signedUrl = await s3Service.getSignedDownloadUrl(cv.file_url, 300);
 
-  await emailService.sendCvDownloadNotification({ recruiterId, studentId }).catch(console.error);
+  // Tell the student once, not on every re-download
+  if (!alreadyDownloaded) {
+    await emailService.sendCvDownloadNotification({ recruiterId, studentId }).catch(console.error);
+  }
 
+  const used = alreadyDownloaded ? totalDownloads : totalDownloads + 1;
   return {
     signedUrl,
-    used: totalDownloads + 1,
+    used,
     limit: MAX_DOWNLOADS,
-    remaining: MAX_DOWNLOADS - (totalDownloads + 1),
+    remaining: Math.max(MAX_DOWNLOADS - used, 0),
   };
 }
 
@@ -98,8 +108,8 @@ async function shortlistCandidate(payload) {
   return row;
 }
 
-async function removeShortlist(recruiterId, studentId) {
-  const removed = await recruiterRepository.removeShortlist(recruiterId, studentId);
+async function removeShortlist(recruiterId, studentId, course) {
+  const removed = await recruiterRepository.removeShortlist(recruiterId, studentId, course);
   if (!removed) {
     throw new ApiError(404, "Shortlist entry not found");
   }
@@ -114,8 +124,11 @@ async function getAdminRecruiterShortlist(filters = {}) {
   return recruiterRepository.getAdminRecruiterShortlist(filters);
 }
 
-async function bulkRemoveShortlist(recruiterId, studentIds) {
-  const removed = await recruiterRepository.bulkRemoveShortlist(recruiterId, studentIds);
+/** `items` (student + course) removes exact entries; `studentIds` is for older clients. */
+async function bulkRemoveShortlist(recruiterId, { items, studentIds }) {
+  const removed = items?.length
+    ? await recruiterRepository.bulkRemoveShortlistItems(recruiterId, items)
+    : await recruiterRepository.bulkRemoveShortlist(recruiterId, studentIds);
   return { removed };
 }
 

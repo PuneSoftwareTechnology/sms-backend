@@ -69,9 +69,24 @@ const bulkShortlistSchema = z.object({
   query: z.object({}).optional(),
 });
 
+const removeShortlistSchema = z.object({
+  body: z.object({}).optional(),
+  params: z.object({ studentId: z.string().uuid() }),
+  // Without a course every shortlist entry for the student is removed
+  query: z.object({ course: z.string().min(2).optional() }).optional(),
+});
+
 const bulkRemoveShortlistSchema = z.object({
   body: z.object({
-    studentIds: z.array(z.string().uuid()).min(1).max(50),
+    // Exact (student, course) entries
+    items: z.array(z.object({
+      studentId: z.string().uuid(),
+      course: z.string().min(2),
+    })).min(1).max(50).optional(),
+    // Older clients: every entry for these students
+    studentIds: z.array(z.string().uuid()).min(1).max(50).optional(),
+  }).refine((b) => b.items?.length || b.studentIds?.length, {
+    message: "items or studentIds is required",
   }),
   params: z.object({}).optional(),
   query: z.object({}).optional(),
@@ -118,6 +133,7 @@ export {
   candidateFilterQuerySchema,
   bulkShortlistSchema,
   bulkRemoveShortlistSchema,
+  removeShortlistSchema,
   sendEmailSchema,
   bulkSendEmailSchema,
 };
@@ -131,6 +147,7 @@ export default {
   candidateFilterQuerySchema,
   bulkShortlistSchema,
   bulkRemoveShortlistSchema,
+  removeShortlistSchema,
   sendEmailSchema,
   bulkSendEmailSchema,
 };
